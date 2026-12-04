@@ -3,9 +3,9 @@ name: Publish to npm, GitHub Packages & the MCP Registry
 # Triggers when you publish a GitHub Release (from draft → published), or
 # manually from the Actions tab for an existing release tag (e.g. to retry).
 #
-# npm uses trusted publishing (OIDC): no NPM_TOKEN secret. The package's
-# trusted publisher on npmjs.com must name this repository and the workflow
-# file "publish.yml" (environment "npm"). Provenance is attached automatically.
+# npm uses trusted publishing (OIDC) when the package's trusted publisher on
+# npmjs.com names this repository and "publish.yml" (environment "npm");
+# otherwise it falls back to the NPM_TOKEN secret. Provenance is attached either way.
 # The MCP Registry also takes a GitHub OIDC login, so it needs no secret either.
 on:
   release:
@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to publish, e.g. v2026.12.4 (must match package.json at that tag)'
+        description: 'Release tag to publish, e.g. v0.0.2 (must match package.json at that tag)'
         required: true
         type: string
 
@@ -122,6 +122,8 @@ jobs:
 
       - name: Publish to npm
         run: npm publish ./package/*.tgz --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   publish-github:
     needs: publish-npm

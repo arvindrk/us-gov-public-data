@@ -1,16 +1,15 @@
 /**
  * Computes the next release version for the Prepare Release workflow.
  *
- * Releases use CalVer YYYY.M.D (UTC date). Same-day suffixes such as
- * 2026.9.14-2 are never generated: SemVer treats them as prereleases that sort
- * *before* 2026.9.14, so npm and semver ranges would see the re-release as
- * older. A second release on the same day needs an explicit version, which
- * must be a plain X.Y.Z greater than every version already published to npm
- * or tagged in git.
+ * Releases use SemVer X.Y.Z. By default the patch number of the latest version
+ * published to npm, tagged in git, or in package.json is bumped; BUMP=minor or
+ * BUMP=major bumps those parts instead. An explicit VERSION_OVERRIDE must be a
+ * plain X.Y.Z greater than every existing version.
  *
  * Usage:
- *   node scripts/release-version.mjs                            # today's CalVer
- *   VERSION_OVERRIDE=2026.9.15 node scripts/release-version.mjs
+ *   node scripts/release-version.mjs                       # next patch
+ *   BUMP=minor node scripts/release-version.mjs
+ *   VERSION_OVERRIDE=1.0.0 node scripts/release-version.mjs
  *
  * Writes "version=<v>" to $GITHUB_OUTPUT when set, otherwise to stdout.
  */
@@ -22,9 +21,16 @@ import { pathToFileURL } from "node:url";
 const PLAIN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const SEMVER = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 
-/** CalVer for a date, in UTC: 2026-09-04 → "2026.9.4". */
-export function calver(date) {
-  return `${date.getUTCFullYear()}.${date.getUTCMonth() + 1}.${date.getUTCDate()}`;
+const BUMPS = ["patch", "minor", "major"];
+
+/** The version after `version` for a bump type: bump("1.2.3", "minor") → "1.3.0". */
+export function bump(version, type = "patch") {
+  const v = parseVersion(version);
+  if (!v) throw new Error(`Cannot bump "${version}".`);
+  if (type === "major") return `${v.major + 1}.0.0`;
+  if (type === "minor") return `${v.major}.${v.minor + 1}.0`;
+  if (type === "patch") return `${v.major}.${v.minor}.${v.patch + 1}`;
+  throw new Error(`Invalid bump "${type}": use ${BUMPS.join(", ")}.`);
 }
 
 /** Parses a SemVer string (optional leading "v"); null if invalid. */
@@ -66,26 +72,25 @@ export function compareVersions(a, b) {
 }
 
 /**
- * The version to release: the override if given, else today's CalVer.
- * Throws if it is not a plain X.Y.Z, already exists, or does not sort after
- * every existing version.
+ * The version to release: the override if given, else the latest existing
+ * release bumped by `bump` (default patch). Throws if it is not a plain X.Y.Z,
+ * already exists, or does not sort after every existing version.
  *
- * @param {{ override?: string, existing: string[], now?: Date }} options
+ * @param {{ override?: string, bump?: string, existing: string[] }} options
  * @returns {string}
  */
-export function nextVersion({ override, existing, now = new Date() }) {
+export function nextVersion({ override, bump: type = "patch", existing }) {
   const known = existing.map(v => String(v).trim().replace(/^v/, "")).filter(v => parseVersion(v));
   const latest = known.reduce((max, v) => (max === null || compareVersions(v, max) > 0 ? v : max), null);
+  const latestRelease = known.filter(v => PLAIN.test(v)).reduce((max, v) => (max === null || compareVersions(v, max) > 0 ? v : max), null);
   const explicit = Boolean(override && override.trim());
-  const candidate = explicit ? override.trim().replace(/^v/, "") : calver(now);
+  const candidate = explicit ? override.trim().replace(/^v/, "") : bump(latestRelease ?? "0.0.0", (type || "patch").trim());
 
   if (!PLAIN.test(candidate)) {
     throw new Error(`Invalid version "${candidate}": use X.Y.Z without a prerelease or build suffix.`);
   }
   if (known.some(v => compareVersions(v, candidate) === 0)) {
-    throw new Error(explicit
-      ? `Version ${candidate} already exists.`
-      : `Version ${candidate} (today's CalVer) already exists. For another release today, run again with an explicit version greater than ${latest}.`);
+    throw new Error(`Version ${candidate} already exists.`);
   }
   if (latest && compareVersions(candidate, latest) <= 0) {
     throw new Error(`Version ${candidate} must be greater than the latest existing version ${latest}.`);
@@ -120,10 +125,11 @@ function gitTags() {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const { name } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+    const { name, version: current } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
     const version = nextVersion({
       override: process.env.VERSION_OVERRIDE,
-      existing: [...publishedVersions(name), ...gitTags()],
+      bump: process.env.BUMP,
+      existing: [current, ...publishedVersions(name), ...gitTags()],
     });
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
     else process.stdout.write(`version=${version}\n`);
