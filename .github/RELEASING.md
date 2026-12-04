@@ -15,6 +15,9 @@ Versions are CalVer `YYYY.M.D` (UTC date). A release takes two workflows.
    version in the [MCP Registry](https://registry.modelcontextprotocol.io) as
    `io.github.arvindrk/us-gov-public-data`. The registry login uses GitHub OIDC, so it needs no secret.
 
+To publish an existing release tag again from CI (for example after a failed run), open Actions, select
+Publish, then Run workflow with the tag (e.g. `v2026.12.4`). It uses the same trusted publisher, so no token is needed.
+
 ## Version rules
 
 - By default the version is today's UTC date, for example `2026.9.28`.
