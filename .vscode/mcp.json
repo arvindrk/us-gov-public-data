@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "us-gov-public-data": {
+      "command": "node",
+      "args": ["dist/server.js"],
+      "cwd": "${workspaceFolder}"
+    }
+  }
+}
