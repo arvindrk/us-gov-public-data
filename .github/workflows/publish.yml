@@ -1,14 +1,21 @@
 name: Publish to npm, GitHub Packages & the MCP Registry
 
-# Triggers when you publish a GitHub Release (from draft → published).
+# Triggers when you publish a GitHub Release (from draft → published), or
+# manually from the Actions tab for an existing release tag (e.g. to retry).
 #
-# npm uses trusted publishing (OIDC): no NPM_TOKEN secret. The package's
-# trusted publisher on npmjs.com must name this repository and the workflow
-# file "publish.yml" (environment "npm"). Provenance is attached automatically.
+# npm uses trusted publishing (OIDC) when the package's trusted publisher on
+# npmjs.com names this repository and "publish.yml" (environment "npm");
+# otherwise it falls back to the NPM_TOKEN secret. Provenance is attached either way.
 # The MCP Registry also takes a GitHub OIDC login, so it needs no secret either.
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish, e.g. v0.0.2 (must match package.json at that tag)'
+        required: true
+        type: string
 
 concurrency:
   group: publish
@@ -25,7 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ inputs.tag || github.event.release.tag_name }}
           persist-credentials: false
 
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -35,7 +42,7 @@ jobs:
 
       - name: Check the tag matches package.json
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
         run: |
           PKG_VERSION=$(node -p "require('./package.json').version")
           if [ "$TAG" != "v$PKG_VERSION" ]; then
@@ -115,6 +122,8 @@ jobs:
 
       - name: Publish to npm
         run: npm publish ./package/*.tgz --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   publish-github:
     needs: publish-npm
@@ -153,7 +162,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ inputs.tag || github.event.release.tag_name }}
           persist-credentials: false
 
       - name: Install mcp-publisher

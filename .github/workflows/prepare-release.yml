@@ -3,8 +3,14 @@ name: Prepare Release
 on:
   workflow_dispatch:
     inputs:
+      bump:
+        description: 'Part of the latest version to bump'
+        required: true
+        type: choice
+        options: [patch, minor, major]
+        default: patch
       version:
-        description: 'Version override as X.Y.Z (leave empty for CalVer YYYY.M.D, UTC). Needed for a second release on the same day.'
+        description: 'Exact version as X.Y.Z instead of a bump (optional)'
         required: false
         type: string
 
@@ -45,6 +51,7 @@ jobs:
         id: version
         env:
           VERSION_OVERRIDE: ${{ inputs.version }}
+          BUMP: ${{ inputs.bump }}
         run: node scripts/release-version.mjs
 
       - name: Set version
