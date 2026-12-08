@@ -3,3 +3,6 @@ contact_links:
   - name: Documentation
     url: https://docs.us-public-data.org/
     about: Check the docs for guides on adding modules and SDK usage.
+  - name: Privacy notice
+    url: https://docs.us-public-data.org/privacy
+    about: What the hosted server records and how to ask for access or deletion.

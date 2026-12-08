@@ -146,7 +146,7 @@ export default withMermaid(defineConfig({
     },
 
     footer: {
-      message: "Released under the MIT License.",
+      message: 'Released under the MIT License. · <a href="/privacy">Privacy</a>',
       copyright: "Data sourced from official U.S. government APIs.",
     },
   },
