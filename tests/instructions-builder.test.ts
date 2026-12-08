@@ -289,3 +289,15 @@ describe("prompt names", () => {
     expect([...owners].filter(([, o]) => o.length > 1)).toEqual([]);
   });
 });
+describe("server tool sections", () => {
+  it("adds the feedback guide only when submit_feedback is offered", () => {
+    expect(buildInstructions([mockModule()])).not.toContain("=== FEEDBACK ===");
+    expect(buildInstructions([mockModule()], { feedback: true })).toContain("call submit_feedback");
+  });
+
+  it("lists the server tools actually offered in discovery mode", () => {
+    const text = buildInstructions([mockModule()], { discovery: true, serverTools: ["code_mode", "submit_feedback"] });
+    expect(text).toContain("lists only find_tools, call_tool, code_mode and submit_feedback.");
+    expect(buildInstructions([mockModule()], { discovery: true })).toContain("find_tools, call_tool, code_mode and clear_cache.");
+  });
+});

@@ -31,7 +31,13 @@ src/
     response-budget.ts      # Trims oversized results, keeping them valid JSON
     sources.ts              # Adds the upstream requests behind a result to meta.sources
     reference-resources.ts  # govdata://{module}/reference MCP resources
-    http-auth.ts            # Bearer-token access control for the HTTP transport
+    http-auth.ts            # HTTP access control: bearer token, loopback only, or public mode
+    caller.ts               # Public mode: the caller's IP, user agent and Cloudflare location
+    rate-limit.ts           # Public mode: per-caller limits (per minute and per day)
+    context-columns.ts      # Caller and client columns shared by stored rows
+    database.ts             # Postgres connection (public mode with DATABASE_URL)
+    usage/                  # Records every tool call: row builder, buffered writer, tool wrapper
+    feedback/               # submit_feedback: row builder, insert, tool
     logger.ts               # Server logger passed to FastMCP
   shared/
     client.ts               # createClient() — HTTP client with cache, retry, rate-limit
@@ -56,6 +62,7 @@ src/
       index.ts              # Barrel: combines meta + tools + prompts + clearCache
     treasury/
       ...
+migrations/                 # SQL schema for the public server's database (npm run db:migrate)
 ```
 
 ## What Each File Does

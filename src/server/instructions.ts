@@ -6,7 +6,7 @@
  */
 
 import { QUESTION_TYPES, authEnvVars, type ApiModule } from "../shared/types.js";
-import { CODE_MODE_GUIDE, RULES } from "./curated-guides.js";
+import { CODE_MODE_GUIDE, FEEDBACK_GUIDE, RULES } from "./curated-guides.js";
 
 /** One-line auth note for a module's instruction block. */
 export function authNote(m: Pick<ApiModule, "auth">): string {
@@ -30,10 +30,11 @@ function listNames(names: string[]): string {
  *   2. Auto-generated cross-reference routing table (from crossRef metadata)
  *   3. Code Mode guide (curated)
  *   4. Rules (curated)
+ *   5. Feedback guide (curated, when submit_feedback is offered)
  */
 export function buildInstructions(
   modules: ApiModule[],
-  opts: { discovery?: boolean; toolCount?: number; serverTools?: string[] } = {},
+  opts: { discovery?: boolean; toolCount?: number; serverTools?: string[]; feedback?: boolean } = {},
 ): string {
   const sections: string[] = [];
 
@@ -70,6 +71,7 @@ export function buildInstructions(
   // ── Sections 3-4: Curated content ──
   sections.push(CODE_MODE_GUIDE);
   sections.push(RULES);
+  if (opts.feedback) sections.push(FEEDBACK_GUIDE);
 
   return sections.join("\n\n");
 }

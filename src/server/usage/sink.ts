@@ -5,15 +5,14 @@
  * oldest are dropped (and counted) rather than growing without bound.
  */
 
+import type { Query } from "../database.js";
 import { TOOL_CALL_COLUMNS, type ToolCallRecord } from "./record.js";
 
 export interface UsageSink {
   record(row: ToolCallRecord): void;
-  /** Writes what is buffered and releases the connection. */
+  /** Writes what is buffered. */
   close(): Promise<void>;
 }
-
-export type Query = (sql: string, params: unknown[]) => Promise<unknown>;
 
 export interface BufferOptions {
   flushIntervalMs: number;
@@ -45,7 +44,6 @@ export class BufferedUsageSink implements UsageSink {
   constructor(
     private readonly query: Query,
     options: Partial<BufferOptions> = {},
-    private readonly release: () => Promise<void> = async () => {},
   ) {
     this.options = { ...DEFAULT_BUFFER_OPTIONS, ...options };
     this.timer = setInterval(() => void this.flush(), this.options.flushIntervalMs);
@@ -76,7 +74,6 @@ export class BufferedUsageSink implements UsageSink {
       if (this.buffer.length >= before) break; // the database is unreachable: give up
     }
     if (this.dropped) this.options.log(`usage: dropped ${this.dropped} records while the database was unreachable`);
-    await this.release();
   }
 
   private async writeBatch(): Promise<void> {
@@ -91,13 +88,4 @@ export class BufferedUsageSink implements UsageSink {
       this.buffer.unshift(...batch.slice(0, Math.max(0, room)));
     }
   }
-}
-
-/** A sink writing to Postgres at `databaseUrl` (pg loads only when usage logging is on). */
-export async function createPostgresUsageSink(databaseUrl: string, options: Partial<BufferOptions> = {}): Promise<UsageSink> {
-  const { default: pg } = await import("pg");
-  const pool = new pg.Pool({ connectionString: databaseUrl, max: 2, idleTimeoutMillis: 30_000 });
-  // An idle client losing its connection must not crash the server; the next query reconnects.
-  pool.on("error", error => (options.log ?? DEFAULT_BUFFER_OPTIONS.log)(`usage: database connection error: ${error.message}`));
-  return new BufferedUsageSink((sql, params) => pool.query(sql, params), options, () => pool.end());
 }
