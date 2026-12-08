@@ -1,105 +1,67 @@
 <div align="center">
 
-# US Government Public Data MCP
+# US Government Public Data MCP Server
 
-**MCP Server + TypeScript SDK for 40+ U.S. Government APIs**
+**A free hosted MCP server for 40+ U.S. government data APIs at [mcp.us-public-data.org](https://docs.us-public-data.org/guide/getting-started#hosted-server). No install, no keys.**<br>
+Also a typed TypeScript SDK, and self-hostable with your own API keys.
 
+[![Add to Cursor](https://img.shields.io/badge/Cursor-Add_MCP_server-000000?logo=cursor&logoColor=white)](https://cursor.com/install-mcp?name=us-gov-public-data&config=eyJ1cmwiOiJodHRwczovL21jcC51cy1wdWJsaWMtZGF0YS5vcmcvbWNwIn0%3D)
+[![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_MCP_server-0098FF?logo=visualstudiocode&logoColor=white)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522us-gov-public-data%2522%252C%2522type%2522%253A%2522http%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fmcp.us-public-data.org%252Fmcp%2522%257D)
+[![Add to Claude](https://img.shields.io/badge/Claude-Add_custom_connector-D97757?logo=anthropic&logoColor=white)](https://docs.us-public-data.org/guide/getting-started#hosted-server)
+
+[![MCP Registry](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fregistry.modelcontextprotocol.io%2Fv0.1%2Fservers%2Fio.github.arvindrk%252Fus-gov-public-data%2Fversions%2Flatest&query=%24.server.version&label=MCP%20Registry&color=blue)](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.arvindrk/us-gov-public-data)
 [![npm version](https://img.shields.io/npm/v/us-gov-public-data)](https://www.npmjs.com/package/us-gov-public-data)
-[![npm downloads](https://img.shields.io/npm/dm/us-gov-public-data)](https://www.npmjs.com/package/us-gov-public-data)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-300+ tools covering economic, fiscal, health, education, energy, environment, lobbying, housing, patents, safety, banking, consumer protection, workplace safety, transportation, seismic, clinical trials, pharma payments, research funding, procurement, and legislative data.
-
-**20+ APIs require no key** · The rest use free keys that take under a minute to get
-
-[Getting Started](https://docs.us-public-data.org/guide/getting-started) · [API Reference](https://docs.us-public-data.org/api/) · [Documentation](https://docs.us-public-data.org/)
+[Docs](https://docs.us-public-data.org/) · [Hosted server](https://docs.us-public-data.org/guide/getting-started#hosted-server) · [SDK](https://docs.us-public-data.org/guide/sdk-usage) · [Self-host](https://docs.us-public-data.org/guide/getting-started#mcp-server) · [npm](https://www.npmjs.com/package/us-gov-public-data) · [llms.txt](https://docs.us-public-data.org/llms.txt)
 
 </div>
 
 ---
 
-## Features
+350+ tools for Treasury, FRED, BLS, BEA, Census, Congress, FEC, SEC, FDA, CDC, CMS, NIH, EPA, NOAA, USAspending,
+the World Bank and more: economic, fiscal, health, legislative, financial, environmental and procurement data,
+cross-referenced automatically.
 
-- **300+ tools** across 40+ government APIs: economic, health, legislative, financial, environmental, and more
-- **Cross-referencing**: built-in instructions guide the LLM to combine data from multiple agencies (e.g., FDA adverse events + lobbying spend + campaign contributions)
-- **Code mode**: WASM-sandboxed JavaScript execution reduces context window usage by 98-100% for large responses
-- **Selective loading**: load only the modules or domains you need: `--modules fred,treasury,congress` or `--domains economy,health`
-- **Discovery mode**: `--tool-mode discovery` lists 4 tools instead of 350; the model searches for the one it needs
-- **Sources on every result**: `meta.sources` lists the upstream API requests behind each answer
-- **Dual transport**: stdio for desktop clients, HTTP Stream for web/remote (bearer-token auth off loopback)
-- **Hosted server**: connect to `https://mcp.us-public-data.org/mcp` with no install and no API keys
-- **Feedback from agents**: on the hosted server, `submit_feedback` lets an agent report data or formats it couldn't get
-- **TypeScript SDK**: every API is importable as a standalone typed client, no MCP required
-- **Disk-backed caching**: responses cached to disk, survives restarts
-- **Rate limiting + retry**: token-bucket rate limiter with exponential backoff on 429/503
+## Hosted MCP server
 
-## Quick Start
-
-### Hosted server (no install, no keys)
-
-Point any MCP client that supports remote servers (Streamable HTTP) at:
+Connect any MCP client that supports remote servers (Streamable HTTP) to:
 
 ```
 https://mcp.us-public-data.org/mcp
 ```
 
-| Client | How |
+| Client | Setup |
 |---|---|
 | Claude (web and desktop) | Settings, then Connectors, then **Add custom connector** with the URL above |
 | Claude Code | `claude mcp add --transport http us-gov-public-data https://mcp.us-public-data.org/mcp` |
-| VS Code / Copilot | `.vscode/mcp.json`: `{ "servers": { "us-gov-public-data": { "type": "http", "url": "https://mcp.us-public-data.org/mcp" } } }` |
-| Cursor | `~/.cursor/mcp.json`: `{ "mcpServers": { "us-gov-public-data": { "url": "https://mcp.us-public-data.org/mcp" } } }` |
+| Cursor | One click with the button above, or `~/.cursor/mcp.json`: `{ "mcpServers": { "us-gov-public-data": { "url": "https://mcp.us-public-data.org/mcp" } } }` |
+| VS Code / Copilot | One click with the button above, or `.vscode/mcp.json`: `{ "servers": { "us-gov-public-data": { "type": "http", "url": "https://mcp.us-public-data.org/mcp" } } }` |
 | ChatGPT and others | Add a custom MCP connector with the URL above |
 
-The hosted server is free and rate limited per caller (60 requests a minute, 2,000 a day). Tool calls are
-recorded to improve the project; see the [privacy notice](https://docs.us-public-data.org/privacy). Modules that
-need an API key the server doesn't hold aren't offered there; run the server yourself for the full set.
+<details>
+<summary>Clients without remote server support</summary>
 
-### Run it yourself
-
-Requires Node.js 22 or later.
-
-```bash
-npx us-gov-public-data
-```
-
-Add to `.vscode/mcp.json` for VS Code / Copilot:
-
-```json
-{
-  "servers": {
-    "us-gov-public-data": {
-      "command": "npx",
-      "args": ["-y", "us-gov-public-data"],
-      "env": {
-        "FRED_API_KEY": "your_key",
-        "DATA_GOV_API_KEY": "your_key"
-      }
-    }
-  }
-}
-```
-
-Add to `claude_desktop_config.json` for Claude Desktop:
+Bridge the hosted server over stdio with [`mcp-remote`](https://www.npmjs.com/package/mcp-remote):
 
 ```json
 {
   "mcpServers": {
     "us-gov-public-data": {
       "command": "npx",
-      "args": ["-y", "us-gov-public-data"],
-      "env": {
-        "FRED_API_KEY": "your_key",
-        "DATA_GOV_API_KEY": "your_key"
-      }
+      "args": ["-y", "mcp-remote", "https://mcp.us-public-data.org/mcp"]
     }
   }
 }
 ```
 
-## Example Prompts
+</details>
 
-Once connected, ask your AI assistant natural language questions:
+The hosted server at mcp.us-public-data.org is free and rate limited per caller (60 requests a minute, 2,000 a
+day). Agents can report missing data or formats with the `submit_feedback` tool. Tool calls are recorded to
+improve the project; see the [privacy notice](https://docs.us-public-data.org/privacy).
+
+## Example prompts
 
 > **Economic:** "What's the current state of the U.S. economy? Show me GDP, unemployment, inflation, and interest rates."
 
@@ -111,7 +73,9 @@ Once connected, ask your AI assistant natural language questions:
 
 > **Cross-reference:** "How has federal spending on healthcare changed over the last 5 years, and what health outcomes has it produced?"
 
-### TypeScript SDK
+## TypeScript SDK
+
+Every API is also a typed client, with caching, retry and rate limiting built in. No MCP server required.
 
 ```bash
 npm install us-gov-public-data
@@ -124,23 +88,70 @@ import { searchBills } from "us-gov-public-data/sdk/congress";
 const gdp = await getObservations("GDP", { sort: "desc", limit: 5 });
 ```
 
-No MCP server required. All functions include caching, retry, and rate limiting.
+See the [SDK guide](https://docs.us-public-data.org/guide/sdk-usage) and the [API reference](https://docs.us-public-data.org/api/).
+
+## Self-host with your own keys
+
+Run the server locally (stdio) for every module, higher limits, and your own API keys. Requires Node.js 22 or later.
+
+```bash
+npx -y us-gov-public-data
+```
+
+VS Code (`.vscode/mcp.json`):
+
+```json
+{
+  "servers": {
+    "us-gov-public-data": {
+      "command": "npx",
+      "args": ["-y", "us-gov-public-data"],
+      "env": { "FRED_API_KEY": "your_key", "DATA_GOV_API_KEY": "your_key" }
+    }
+  }
+}
+```
+
+Claude Desktop (`claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "us-gov-public-data": {
+      "command": "npx",
+      "args": ["-y", "us-gov-public-data"],
+      "env": { "FRED_API_KEY": "your_key", "DATA_GOV_API_KEY": "your_key" }
+    }
+  }
+}
+```
+
+20+ APIs need no key; the rest use [free keys](https://docs.us-public-data.org/guide/api-keys). You can also run it
+over HTTP, in Docker, or as a public server like mcp.us-public-data.org: see
+[Getting Started](https://docs.us-public-data.org/guide/getting-started) and [`deploy/`](deploy/).
+
+## Features
+
+- **350+ tools across 40+ APIs**, with built-in routing that guides the model to combine agencies
+- **Code mode:** WASM-sandboxed JavaScript trims large responses before they reach the model's context
+- **Sources on every result:** `meta.sources` lists the upstream requests behind each answer
+- **Selective loading and discovery mode** for clients with tool limits
+- **Disk cache, retry and rate limiting** for every upstream API
 
 ## Documentation
 
-Full documentation at **[docs.us-public-data.org](https://docs.us-public-data.org/)**
+Everything lives at **[docs.us-public-data.org](https://docs.us-public-data.org/)**:
 
 | | |
 |---|---|
-| [Getting Started](https://docs.us-public-data.org/guide/getting-started) | MCP setup, SDK install, client configs |
-| [API Keys](https://docs.us-public-data.org/guide/api-keys) | Which APIs need keys, where to get them |
-| [Data Sources](https://docs.us-public-data.org/guide/data-sources) | All 40+ APIs grouped by category |
-| [API Reference](https://docs.us-public-data.org/api/) | Auto-generated from TypeScript — every function and type |
-| [Examples](https://docs.us-public-data.org/guide/sdk-usage) | SDK code, MCP prompts, analysis showcases |
-| [Architecture](https://docs.us-public-data.org/guide/architecture) | How the system works |
-| [Adding Modules](https://docs.us-public-data.org/guide/adding-modules) | Add a new API — just create a folder |
+| [Hosted server](https://docs.us-public-data.org/guide/getting-started#hosted-server) | Connect Claude, Cursor, VS Code, ChatGPT and others to mcp.us-public-data.org |
+| [Data sources](https://docs.us-public-data.org/guide/data-sources) | All 40+ APIs grouped by category |
+| [All tools](https://docs.us-public-data.org/guide/tools) | Every tool and its parameters |
+| [SDK guide](https://docs.us-public-data.org/guide/sdk-usage) and [API reference](https://docs.us-public-data.org/api/) | The TypeScript SDK |
+| [API keys](https://docs.us-public-data.org/guide/api-keys) | Which APIs need keys for self-hosting, and where to get them |
+| [Architecture](https://docs.us-public-data.org/guide/architecture) and [Adding modules](https://docs.us-public-data.org/guide/adding-modules) | How it works, and how to add an API |
 
-## Data Sources
+## Data sources
 
 | Category | APIs |
 |----------|------|
@@ -157,11 +168,10 @@ Full documentation at **[docs.us-public-data.org](https://docs.us-public-data.or
 
 ## Disclaimer
 
-This project integrates **a significant number of government APIs**, many of which have large, complex, or inconsistently documented schemas. AI is used as a tool throughout this project to help parse API documentation, generate type definitions, and scaffold tool implementations — making it possible to cover this much surface area and get people access to government data faster than would otherwise be feasible. While every effort has been made to ensure accuracy, some endpoints may return unexpected results, have incomplete parameter coverage, or behave differently than documented.
-
-This is a community-driven effort — if you find something that's broken or could be improved, **please open an issue or submit a PR**. Contributions that fix edge cases, improve schema accuracy, or expand coverage are especially welcome. The goal is to make U.S. government data as accessible and reliable as possible, together.
-
-All data is sourced from official U.S. government and international APIs — the server does not generate, modify, or editorialize any data.
+All data comes from official U.S. government and international APIs; the server does not generate, modify or
+editorialize it. Many of these APIs have large or inconsistently documented schemas, and AI helped parse their
+documentation and scaffold tools, so some endpoints may behave unexpectedly. If something is broken,
+[open an issue](https://github.com/arvindrk/us-gov-public-data/issues/new/choose) or send a PR.
 
 ## Privacy
 

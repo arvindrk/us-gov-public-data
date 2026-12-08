@@ -5,9 +5,10 @@ import type { HeadConfig, PageData, SiteConfig } from "vitepress";
 export const SITE_URL = "https://docs.us-public-data.org";
 export const SITE_NAME = "US Government Public Data MCP";
 export const SITE_DESCRIPTION =
-  "Open-source MCP server and TypeScript SDK for 40+ U.S. government data APIs: 300+ tools for Treasury, FRED, BLS, Census, Congress, FEC, SEC, FDA, CDC and more.";
+  "Free hosted MCP server for 40+ U.S. government data APIs at mcp.us-public-data.org: no install, no keys. 350+ tools for Treasury, FRED, BLS, Census, Congress, FEC, SEC, FDA, CDC and more, plus a TypeScript SDK.";
 const REPO_URL = "https://github.com/arvindrk/us-gov-public-data";
 const NPM_URL = "https://www.npmjs.com/package/us-gov-public-data";
+const OG_IMAGE = `${SITE_URL}/og-image.png`;
 
 const author = { "@type": "Person", name: "Arvind Ram Singh Kishore", url: "https://github.com/arvindrk" };
 
@@ -27,6 +28,7 @@ export const jsonLd = JSON.stringify({
       programmingLanguage: "TypeScript",
       runtimePlatform: "Node.js",
       license: "https://opensource.org/licenses/MIT",
+      image: `${SITE_URL}/icon.png`,
       keywords: "MCP, Model Context Protocol, government data, open data, TypeScript SDK, AI agents",
       author,
     },
@@ -64,7 +66,12 @@ export function transformPageData(page: PageData): void {
     ["meta", { property: "og:title", content: title }],
     ["meta", { property: "og:description", content: page.description }],
     ["meta", { property: "og:url", content: url }],
-    ["meta", { name: "twitter:card", content: "summary" }],
+    ["meta", { property: "og:image", content: OG_IMAGE }],
+    ["meta", { property: "og:image:width", content: "1200" }],
+    ["meta", { property: "og:image:height", content: "630" }],
+    ["meta", { property: "og:image:alt", content: "US Government Public Data: free hosted MCP server at mcp.us-public-data.org" }],
+    ["meta", { name: "twitter:card", content: "summary_large_image" }],
+    ["meta", { name: "twitter:image", content: OG_IMAGE }],
     ["meta", { name: "twitter:title", content: title }],
     ["meta", { name: "twitter:description", content: page.description }],
   ];
@@ -76,6 +83,8 @@ const stripFrontmatter = (md: string) => md.replace(/^---\n[\s\S]*?\n---\n/, "")
 const mdUrl = (path: string) => `${SITE_URL}${path.endsWith("/") ? `${path}index` : path}.md`;
 
 const SECTIONS: { name: string; match: (p: string) => boolean }[] = [
+  { name: "Hosted server", match: p => p.startsWith("hosted/") },
+  { name: "About", match: p => /^(faq|compare|use-cases|privacy)\.md$/.test(p) },
   { name: "Guide", match: p => /^guide\/(getting-started|api-keys|mcp-usage|sdk-usage|code-mode|architecture|adding-modules)\.md$/.test(p) },
   { name: "Data sources", match: p => p.startsWith("sources/") },
   { name: "Reference", match: p => /^guide\/(tools|data-sources)\.md$/.test(p) || p === "api/index.md" },

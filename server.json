@@ -2,12 +2,28 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.arvindrk/us-gov-public-data",
   "title": "U.S. Government Public Data",
-  "description": "Open data from 40+ U.S. government APIs: economy, spending, Congress, health, energy, disasters",
+  "description": "Free hosted MCP server for 40+ U.S. government data APIs. No install, no keys.",
   "repository": {
     "url": "https://github.com/arvindrk/us-gov-public-data",
     "source": "github"
   },
   "websiteUrl": "https://docs.us-public-data.org/",
+  "icons": [
+    {
+      "src": "https://docs.us-public-data.org/icon.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": [
+        "any"
+      ]
+    },
+    {
+      "src": "https://docs.us-public-data.org/icon.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "400x400"
+      ]
+    }
+  ],
   "version": "0.0.4",
   "packages": [
     {

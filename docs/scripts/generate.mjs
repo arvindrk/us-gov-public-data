@@ -390,28 +390,29 @@ console.log(`api-keys.md: ${Object.keys(keyGroups).length} keys, ${noKeyApis.len
 
 const homePage = `---
 layout: home
-title: US Government Public Data MCP Server and TypeScript SDK
+title: US Government Public Data MCP Server (Hosted, Free)
 titleTemplate: false
-description: "Open-source MCP server and TypeScript SDK for ${modules.length} U.S. government data APIs: ${totalTools} tools for Treasury, FRED, BLS, Census, Congress, FEC, SEC, FDA, CDC and more."
+description: "Free hosted MCP server for ${modules.length} U.S. government data APIs at mcp.us-public-data.org: no install, no keys. ${totalTools} tools for Treasury, FRED, BLS, Census, Congress, FEC, SEC, FDA, CDC and more."
 hero:
   name: US Government Public Data
-  text: MCP Server + TypeScript SDK
-  tagline: ${modules.length} federal APIs • ${totalTools} tools • Live government data, cross-referenced automatically
+  text: Hosted MCP server for U.S. government data
+  tagline: "mcp.us-public-data.org · ${modules.length} federal APIs · ${totalTools} tools · No install, no keys"
   actions:
     - theme: brand
-      text: Get Started
-      link: /guide/getting-started
+      text: Connect
+      link: /hosted/
     - theme: alt
-      text: Connect to the Hosted Server
-      link: /guide/getting-started#hosted-server
-    - theme: alt
-      text: View Examples
+      text: TypeScript SDK
       link: /guide/sdk-usage
     - theme: alt
-      text: API Reference
-      link: /api/
+      text: Self-host
+      link: /guide/getting-started
 
 features:
+  - icon: '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>'
+    title: Hosted, No Keys
+    details: Point Claude, ChatGPT, Cursor or VS Code at mcp.us-public-data.org/mcp. Free, nothing to install, no API keys.
+    link: /hosted/
   - icon: '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20h20"/><path d="M5 20V8l7-5 7 5v12"/><path d="M9 20v-4h6v4"/><path d="M9 12h.01"/><path d="M15 12h.01"/></svg>'
     title: ${modules.length} Government APIs
     details: Treasury, FRED, Congress, FEC, CDC, FDA, SEC, FBI, EPA, NOAA, and ${modules.length - 10} more — all through a single interface.

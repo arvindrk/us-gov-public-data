@@ -161,6 +161,15 @@ describe("HTTP transport in public mode", () => {
     }
   }, 30_000);
 
+  it("serves a noindex landing page and an MCP Server Card", async () => {
+    const page = await fetch(`${base}/`);
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain('content="noindex"');
+    const card = await fetch(`${base}/mcp/server-card`);
+    expect(card.status).toBe(200);
+    expect(await card.json()).toMatchObject({ name: "io.github.arvindrk/us-gov-public-data", remotes: [{ type: "streamable-http" }] });
+  });
+
   it("doesn't reveal which API keys the server holds", async () => {
     const client = await connectClient(base);
     try {
