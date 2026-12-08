@@ -86,6 +86,7 @@ const SECTIONS: { name: string; match: (p: string) => boolean }[] = [
   { name: "Hosted server", match: p => p.startsWith("hosted/") },
   { name: "About", match: p => /^(faq|compare|use-cases|privacy)\.md$/.test(p) },
   { name: "Guide", match: p => /^guide\/(getting-started|api-keys|mcp-usage|sdk-usage|code-mode|architecture|adding-modules)\.md$/.test(p) },
+  { name: "Data sources", match: p => p.startsWith("sources/") },
   { name: "Reference", match: p => /^guide\/(tools|data-sources)\.md$/.test(p) || p === "api/index.md" },
   { name: "Showcases", match: p => p.startsWith("guide/") },
   // One entry per SDK module; per-symbol pages stay reachable via the sitemap and .md copies.

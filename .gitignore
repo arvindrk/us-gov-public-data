@@ -47,6 +47,7 @@ docs/index.md
 docs/guide/tools.md
 docs/guide/data-sources.md
 docs/guide/api-keys.md
+docs/sources/
 docs/generated-sidebar.json
 docs/.vitepress/dist/
 docs/.vitepress/cache/
