@@ -62,6 +62,18 @@ describe("recorded sources", () => {
   });
 });
 
+describe("nested tracking", () => {
+  it("records a request in every enclosing context", async () => {
+    const source = { url: "https://api.example.gov/x", method: "GET" as const, fetchedAt: 1, cached: false };
+    const outer = await trackSources(async () => {
+      const inner = await trackSources(async () => { recordSource(source); });
+      return inner.sources;
+    });
+    expect(outer.result).toEqual([source]);
+    expect(outer.sources).toEqual([source]);
+  });
+});
+
 describe("attachSources", () => {
   const src = (i: number, cached = false) => ({ url: `https://api.test/r${i}`, method: "GET" as const, fetchedAt: Date.UTC(2026, 8, 28, 12, 0, i), cached });
 

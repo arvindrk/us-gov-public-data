@@ -55,7 +55,8 @@
     "docs:build": "npm run build --prefix docs",
     "docs:preview": "npm run preview --prefix docs",
     "prepare": "npm run build",
-    "docs:install": "npm ci --prefix docs"
+    "docs:install": "npm ci --prefix docs",
+    "db:migrate": "node scripts/db-migrate.mjs"
   },
   "keywords": [
     "mcp",
@@ -131,6 +132,7 @@
     "fast-xml-parser": "^5.5.11",
     "fastmcp": "^4.30.0",
     "he": "^1.2.0",
+    "pg": "^8.23.1",
     "quickjs-emscripten": "^0.32.0",
     "zod": "^4.3.6"
   },
@@ -139,6 +141,7 @@
     "@modelcontextprotocol/sdk": "^1.30.0",
     "@types/he": "^1.2.3",
     "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
     "typescript": "^5.9.3",
     "vitest": "^4.1.11"
   },
