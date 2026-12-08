@@ -73,18 +73,19 @@ export function transformPageData(page: PageData): void {
 }
 
 const stripFrontmatter = (md: string) => md.replace(/^---\n[\s\S]*?\n---\n/, "").trim();
-const mdUrl = (path: string) => `${SITE_URL}${path === "/" ? "/index" : path}.md`;
+const mdUrl = (path: string) => `${SITE_URL}${path.endsWith("/") ? `${path}index` : path}.md`;
 
 const SECTIONS: { name: string; match: (p: string) => boolean }[] = [
   { name: "Guide", match: p => /^guide\/(getting-started|api-keys|mcp-usage|sdk-usage|code-mode|architecture|adding-modules)\.md$/.test(p) },
   { name: "Reference", match: p => /^guide\/(tools|data-sources)\.md$/.test(p) || p === "api/index.md" },
   { name: "Showcases", match: p => p.startsWith("guide/") },
-  { name: "Optional", match: p => p.startsWith("api/") },
+  // One entry per SDK module; per-symbol pages stay reachable via the sitemap and .md copies.
+  { name: "Optional", match: p => /^api\/[^/]+\/namespaces\/[^/]+\/index\.md$/.test(p) },
 ];
 
 /**
  * Writes AI-discovery files to the build output (https://llmstxt.org):
- * a Markdown copy of every page, llms.txt (index of pages) and
+ * a Markdown copy of every page, llms.txt (index of pages and SDK modules) and
  * llms-full.txt (every page except the per-symbol SDK reference, in one file).
  */
 export function buildEnd(site: SiteConfig): void {
