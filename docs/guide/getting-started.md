@@ -1,19 +1,45 @@
 ---
-description: "Install the US Government Public Data MCP server or TypeScript SDK, connect Claude Desktop, VS Code or Cursor, and configure free API keys for 40+ federal data APIs."
+description: "Connect to the hosted US Government Public Data MCP server, or install it or the TypeScript SDK yourself: Claude, VS Code, Cursor and free API keys for 40+ federal data APIs."
 ---
 
 # Getting Started
 
 ## Features
 
-- **300+ tools** across 40+ government APIs — economic, health, legislative, financial, environmental, and more
-- **Cross-referencing** — built-in instructions guide the LLM to combine data from multiple agencies
-- **[Code mode](/guide/code-mode)** — WASM-sandboxed JavaScript execution reduces context usage by 98-100% for large responses
-- **Selective loading** — load only the modules you need: `--modules fred,treasury,congress`
-- **Dual transport** — stdio for desktop clients, HTTP Stream for web/remote
-- **TypeScript SDK** — every API is importable as a standalone typed client, no MCP required
-- **Disk-backed caching** — responses cached to disk, survives restarts
-- **Rate limiting + retry** — token-bucket rate limiter with exponential backoff
+- **300+ tools** across 40+ government APIs: economic, health, legislative, financial, environmental, and more
+- **Cross-referencing**: built-in instructions guide the LLM to combine data from multiple agencies
+- **[Code mode](/guide/code-mode)**: WASM-sandboxed JavaScript execution reduces context usage by 98-100% for large responses
+- **Selective loading**: load only the modules you need: `--modules fred,treasury,congress`
+- **Dual transport**: stdio for desktop clients, HTTP Stream for web/remote
+- **TypeScript SDK**: every API is importable as a standalone typed client, no MCP required
+- **Disk-backed caching**: responses cached to disk, survives restarts
+- **Rate limiting + retry**: token-bucket rate limiter with exponential backoff
+
+## Hosted Server
+
+No install and no API keys: point any MCP client that supports remote servers (Streamable HTTP) at
+
+```
+https://mcp.us-public-data.org/mcp
+```
+
+| Client | How |
+|---|---|
+| Claude (web and desktop) | Settings, then Connectors, then **Add custom connector** with the URL above |
+| Claude Code | `claude mcp add --transport http us-gov-public-data https://mcp.us-public-data.org/mcp` |
+| VS Code / Copilot | In `.vscode/mcp.json`: `{ "servers": { "us-gov-public-data": { "type": "http", "url": "https://mcp.us-public-data.org/mcp" } } }` |
+| Cursor | In `~/.cursor/mcp.json`: `{ "mcpServers": { "us-gov-public-data": { "url": "https://mcp.us-public-data.org/mcp" } } }` |
+| ChatGPT and others | Add a custom MCP connector with the URL above |
+
+What to expect:
+
+- **Limits:** 60 requests a minute and 2,000 a day per caller. Over the limit, requests get `429` with
+  `Retry-After`. `code_mode` scripts stop after 2 seconds, and each caller gets 10 a minute.
+- **Coverage:** modules that need an API key the server doesn't hold aren't offered, and `clear_cache` isn't
+  available. Run the server yourself (below) for the full set.
+- **Feedback:** agents can call `submit_feedback` when the data or format they need isn't available. People can
+  [open an issue](https://github.com/arvindrk/us-gov-public-data/issues/new/choose).
+- **Privacy:** tool calls are recorded to improve the project. See the [privacy notice](/privacy).
 
 ## MCP Server
 

@@ -20,20 +20,42 @@
 
 ## Features
 
-- **300+ tools** across 40+ government APIs — economic, health, legislative, financial, environmental, and more
-- **Cross-referencing** — built-in instructions guide the LLM to combine data from multiple agencies (e.g., FDA adverse events + lobbying spend + campaign contributions)
-- **Code mode** — WASM-sandboxed JavaScript execution reduces context window usage by 98-100% for large responses
-- **Selective loading** — load only the modules or domains you need: `--modules fred,treasury,congress` or `--domains economy,health`
-- **Discovery mode** — `--tool-mode discovery` lists 4 tools instead of 350; the model searches for the one it needs
-- **Sources on every result** — `meta.sources` lists the upstream API requests behind each answer
-- **Dual transport** — stdio for desktop clients, HTTP Stream for web/remote (bearer-token auth off loopback)
-- **TypeScript SDK** — every API is importable as a standalone typed client, no MCP required
-- **Disk-backed caching** — responses cached to disk, survives restarts
-- **Rate limiting + retry** — token-bucket rate limiter with exponential backoff on 429/503
+- **300+ tools** across 40+ government APIs: economic, health, legislative, financial, environmental, and more
+- **Cross-referencing**: built-in instructions guide the LLM to combine data from multiple agencies (e.g., FDA adverse events + lobbying spend + campaign contributions)
+- **Code mode**: WASM-sandboxed JavaScript execution reduces context window usage by 98-100% for large responses
+- **Selective loading**: load only the modules or domains you need: `--modules fred,treasury,congress` or `--domains economy,health`
+- **Discovery mode**: `--tool-mode discovery` lists 4 tools instead of 350; the model searches for the one it needs
+- **Sources on every result**: `meta.sources` lists the upstream API requests behind each answer
+- **Dual transport**: stdio for desktop clients, HTTP Stream for web/remote (bearer-token auth off loopback)
+- **Hosted server**: connect to `https://mcp.us-public-data.org/mcp` with no install and no API keys
+- **Feedback from agents**: on the hosted server, `submit_feedback` lets an agent report data or formats it couldn't get
+- **TypeScript SDK**: every API is importable as a standalone typed client, no MCP required
+- **Disk-backed caching**: responses cached to disk, survives restarts
+- **Rate limiting + retry**: token-bucket rate limiter with exponential backoff on 429/503
 
 ## Quick Start
 
-### MCP Server
+### Hosted server (no install, no keys)
+
+Point any MCP client that supports remote servers (Streamable HTTP) at:
+
+```
+https://mcp.us-public-data.org/mcp
+```
+
+| Client | How |
+|---|---|
+| Claude (web and desktop) | Settings, then Connectors, then **Add custom connector** with the URL above |
+| Claude Code | `claude mcp add --transport http us-gov-public-data https://mcp.us-public-data.org/mcp` |
+| VS Code / Copilot | `.vscode/mcp.json`: `{ "servers": { "us-gov-public-data": { "type": "http", "url": "https://mcp.us-public-data.org/mcp" } } }` |
+| Cursor | `~/.cursor/mcp.json`: `{ "mcpServers": { "us-gov-public-data": { "url": "https://mcp.us-public-data.org/mcp" } } }` |
+| ChatGPT and others | Add a custom MCP connector with the URL above |
+
+The hosted server is free and rate limited per caller (60 requests a minute, 2,000 a day). Tool calls are
+recorded to improve the project; see the [privacy notice](https://docs.us-public-data.org/privacy). Modules that
+need an API key the server doesn't hold aren't offered there; run the server yourself for the full set.
+
+### Run it yourself
 
 Requires Node.js 22 or later.
 

@@ -177,5 +177,11 @@
         }
       ]
     }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.us-public-data.org/mcp"
+    }
   ]
 }

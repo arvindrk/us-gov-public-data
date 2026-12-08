@@ -104,7 +104,7 @@ export function buildEnd(site: SiteConfig): void {
     "",
     `> ${SITE_DESCRIPTION}`,
     "",
-    `Install with \`npx -y us-gov-public-data\` (MCP server, stdio) or \`npm install us-gov-public-data\` (SDK). Source: ${REPO_URL}. Every page is also available as Markdown by adding \`.md\` to its URL. All docs in one file: ${SITE_URL}/llms-full.txt`,
+    `Connect to the hosted MCP server at https://mcp.us-public-data.org/mcp (Streamable HTTP, no install or keys), run it with \`npx -y us-gov-public-data\` (stdio), or \`npm install us-gov-public-data\` (SDK). Source: ${REPO_URL}. Every page is also available as Markdown by adding \`.md\` to its URL. All docs in one file: ${SITE_URL}/llms-full.txt`,
   ];
   for (const { name, match } of SECTIONS) {
     const inSection = remaining.filter(match);

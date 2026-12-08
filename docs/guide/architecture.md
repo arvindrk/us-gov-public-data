@@ -64,6 +64,7 @@ src/
     treasury/
       ...
 migrations/                 # SQL schema for the public server's database (npm run db:migrate)
+deploy/                     # Deployment of a public server: Compose file, start script, setup guide
 ```
 
 ## What Each File Does
