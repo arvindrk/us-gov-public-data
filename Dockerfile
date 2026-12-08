@@ -15,6 +15,8 @@ COPY --from=build /app/dist/ dist/
 #   docker run --rm --entrypoint node -e DATABASE_URL=... <image> scripts/db-migrate.mjs
 COPY migrations/ migrations/
 COPY scripts/db-migrate.mjs scripts/
+# The MCP Registry listing; a public server serves its Server Card and landing page from it.
+COPY server.json ./
 # Listening on 0.0.0.0 requires MCP_AUTH_TOKEN (clients send "Authorization: Bearer <token>").
 ENV MCP_TRANSPORT=httpStream \
     MCP_HOST=0.0.0.0 \

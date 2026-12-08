@@ -8,6 +8,7 @@ export const SITE_DESCRIPTION =
   "Free hosted MCP server for 40+ U.S. government data APIs at mcp.us-public-data.org: no install, no keys. 350+ tools for Treasury, FRED, BLS, Census, Congress, FEC, SEC, FDA, CDC and more, plus a TypeScript SDK.";
 const REPO_URL = "https://github.com/arvindrk/us-gov-public-data";
 const NPM_URL = "https://www.npmjs.com/package/us-gov-public-data";
+const OG_IMAGE = `${SITE_URL}/og-image.png`;
 
 const author = { "@type": "Person", name: "Arvind Ram Singh Kishore", url: "https://github.com/arvindrk" };
 
@@ -27,6 +28,7 @@ export const jsonLd = JSON.stringify({
       programmingLanguage: "TypeScript",
       runtimePlatform: "Node.js",
       license: "https://opensource.org/licenses/MIT",
+      image: `${SITE_URL}/icon.png`,
       keywords: "MCP, Model Context Protocol, government data, open data, TypeScript SDK, AI agents",
       author,
     },
@@ -64,7 +66,12 @@ export function transformPageData(page: PageData): void {
     ["meta", { property: "og:title", content: title }],
     ["meta", { property: "og:description", content: page.description }],
     ["meta", { property: "og:url", content: url }],
-    ["meta", { name: "twitter:card", content: "summary" }],
+    ["meta", { property: "og:image", content: OG_IMAGE }],
+    ["meta", { property: "og:image:width", content: "1200" }],
+    ["meta", { property: "og:image:height", content: "630" }],
+    ["meta", { property: "og:image:alt", content: "US Government Public Data: free hosted MCP server at mcp.us-public-data.org" }],
+    ["meta", { name: "twitter:card", content: "summary_large_image" }],
+    ["meta", { name: "twitter:image", content: OG_IMAGE }],
     ["meta", { name: "twitter:title", content: title }],
     ["meta", { name: "twitter:description", content: page.description }],
   ];

@@ -47,6 +47,7 @@ import { modulesWithReference, referenceUri, renderReference } from "./server/re
 import { maxResponseBytes } from "./server/response-budget.js";
 import { serveTool } from "./server/serve-tool.js";
 import { CallerRateLimiter, rateLimitsFromEnv } from "./server/rate-limit.js";
+import { readServerListing, registerPublicPages } from "./server/public-pages.js";
 import { buildToolRegistry } from "./server/tool-registry.js";
 import { BufferedUsageSink } from "./server/usage/sink.js";
 import { trackUsage, type UsageTracking } from "./server/usage/track.js";
@@ -588,6 +589,9 @@ for (const m of modulesWithReference(activeModules)) {
 // ─── Start ───────────────────────────────────────────────────────────
 
 if (transport === "httpStream") {
+  // A browser landing page and an MCP Server Card, from server.json when the image ships it.
+  const listing = publicMode ? readServerListing() : undefined;
+  if (listing) registerPublicPages(server.getApp(), listing);
   server.start({
     transportType: "httpStream",
     httpStream: { port, host },
