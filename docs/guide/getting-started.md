@@ -1,5 +1,5 @@
 ---
-description: "Connect to the hosted US Government Public Data MCP server, or install it or the TypeScript SDK yourself: Claude, VS Code, Cursor and free API keys for 40+ federal data APIs."
+description: "Self-host the US Government Public Data MCP server with your own API keys (stdio, HTTP, Docker), or connect to the free hosted server at mcp.us-public-data.org."
 ---
 
 # Getting Started
@@ -17,29 +17,9 @@ description: "Connect to the hosted US Government Public Data MCP server, or ins
 
 ## Hosted Server
 
-No install and no API keys: point any MCP client that supports remote servers (Streamable HTTP) at
-
-```
-https://mcp.us-public-data.org/mcp
-```
-
-| Client | How |
-|---|---|
-| Claude (web and desktop) | Settings, then Connectors, then **Add custom connector** with the URL above |
-| Claude Code | `claude mcp add --transport http us-gov-public-data https://mcp.us-public-data.org/mcp` |
-| VS Code / Copilot | In `.vscode/mcp.json`: `{ "servers": { "us-gov-public-data": { "type": "http", "url": "https://mcp.us-public-data.org/mcp" } } }` |
-| Cursor | In `~/.cursor/mcp.json`: `{ "mcpServers": { "us-gov-public-data": { "url": "https://mcp.us-public-data.org/mcp" } } }` |
-| ChatGPT and others | Add a custom MCP connector with the URL above |
-
-What to expect:
-
-- **Limits:** 60 requests a minute and 2,000 a day per caller. Over the limit, requests get `429` with
-  `Retry-After`. `code_mode` scripts stop after 2 seconds, and each caller gets 10 a minute.
-- **Coverage:** modules that need an API key the server doesn't hold aren't offered, and `clear_cache` isn't
-  available. Run the server yourself (below) for the full set.
-- **Feedback:** agents can call `submit_feedback` when the data or format they need isn't available. People can
-  [open an issue](https://github.com/arvindrk/us-gov-public-data/issues/new/choose).
-- **Privacy:** tool calls are recorded to improve the project. See the [privacy notice](/privacy).
+The quickest start needs nothing on this page: connect your client to the free hosted server at
+`https://mcp.us-public-data.org/mcp` (no install, no keys). See [Hosted server](/hosted/) for Claude, Claude Code,
+ChatGPT, Cursor and VS Code. The rest of this page covers running the server yourself, with your own keys.
 
 ## MCP Server
 

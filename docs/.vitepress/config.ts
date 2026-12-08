@@ -4,6 +4,30 @@ import typedocSidebar from "../api/typedoc-sidebar.json";
 import { toolsSidebar, dsSidebar } from "../generated-sidebar.json";
 import { buildEnd, jsonLd, SITE_DESCRIPTION, SITE_NAME, SITE_URL, transformPageData } from "./seo";
 
+/** Hosted-server and about pages, shown in both the hosted and guide sidebars. */
+const hostedSidebar = [
+  {
+    text: "Hosted Server",
+    items: [
+      { text: "Overview", link: "/hosted/" },
+      { text: "Claude", link: "/hosted/claude-ai" },
+      { text: "Claude Code", link: "/hosted/claude-code" },
+      { text: "ChatGPT", link: "/hosted/chatgpt" },
+      { text: "Cursor", link: "/hosted/cursor" },
+      { text: "VS Code", link: "/hosted/vscode" },
+    ],
+  },
+  {
+    text: "About",
+    items: [
+      { text: "Use cases", link: "/use-cases" },
+      { text: "How it compares", link: "/compare" },
+      { text: "FAQ", link: "/faq" },
+      { text: "Privacy", link: "/privacy" },
+    ],
+  },
+];
+
 export default withMermaid(defineConfig({
   title: SITE_NAME,
   description: SITE_DESCRIPTION,
@@ -40,11 +64,17 @@ export default withMermaid(defineConfig({
     siteTitle: "US Gov Public Data MCP",
 
     nav: [
-      { text: "Guide", link: "/guide/getting-started" },
+      { text: "Hosted Server", link: "/hosted/" },
+      { text: "SDK", link: "/guide/sdk-usage" },
+      { text: "Self-host", link: "/guide/getting-started" },
+      { text: "Data Sources", link: "/guide/data-sources" },
       { text: "API Reference", link: "/api/" },
       {
-        text: "Links",
+        text: "More",
         items: [
+          { text: "Use cases", link: "/use-cases" },
+          { text: "How it compares", link: "/compare" },
+          { text: "FAQ", link: "/faq" },
           {
             text: "npm",
             link: "https://www.npmjs.com/package/us-gov-public-data",
@@ -58,9 +88,15 @@ export default withMermaid(defineConfig({
     ],
 
     sidebar: {
+      // Top-level pages (FAQ, compare, use cases, privacy).
+      "/": [...hostedSidebar],
+      "/hosted/": [
+        ...hostedSidebar,
+      ],
       "/guide/": [
+        ...hostedSidebar,
         {
-          text: "Getting Started",
+          text: "Self-host",
           items: [
             { text: "Quick Start", link: "/guide/getting-started" },
             { text: "API Keys", link: "/guide/api-keys" },
@@ -146,7 +182,7 @@ export default withMermaid(defineConfig({
     },
 
     footer: {
-      message: 'Released under the MIT License. · <a href="/privacy">Privacy</a>',
+      message: 'Hosted MCP server: <a href="/hosted/">mcp.us-public-data.org</a> · <a href="/privacy">Privacy</a> · MIT License',
       copyright: "Data sourced from official U.S. government APIs.",
     },
   },
