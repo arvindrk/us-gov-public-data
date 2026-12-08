@@ -1,0 +1,38 @@
+# The public server and the Cloudflare Tunnel in front of it. start.sh runs
+# this; it supplies IMAGE, ENV_FILE (the app's settings) and TUNNEL_TOKEN.
+#
+# The app publishes no ports: cloudflared reaches it on this network as
+# http://app:8080, and nothing else can, which is what lets public mode trust
+# Cloudflare's IP and location headers.
+
+name: us-gov-public-data
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  app:
+    image: ${IMAGE:?IMAGE is required}
+    restart: unless-stopped
+    env_file: ${ENV_FILE:?ENV_FILE is required}
+    volumes:
+      - cache:/home/node/.cache
+    logging: *logging
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?TUNNEL_TOKEN is required}
+    depends_on:
+      app:
+        condition: service_healthy
+    logging: *logging
+
+volumes:
+  # The response cache; it outlives containers, so redeploys keep it.
+  cache:

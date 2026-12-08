@@ -11,6 +11,10 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY --from=build /app/dist/ dist/
+# Schema migrations, so a deployment can migrate its database with this image:
+#   docker run --rm --entrypoint node -e DATABASE_URL=... <image> scripts/db-migrate.mjs
+COPY migrations/ migrations/
+COPY scripts/db-migrate.mjs scripts/
 # Listening on 0.0.0.0 requires MCP_AUTH_TOKEN (clients send "Authorization: Bearer <token>").
 ENV MCP_TRANSPORT=httpStream \
     MCP_HOST=0.0.0.0 \

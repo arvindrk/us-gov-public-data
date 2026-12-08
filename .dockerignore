@@ -8,6 +8,7 @@ dist
 docs
 tests
 scripts
+!scripts/db-migrate.mjs
 skills
 *.md
 *.log

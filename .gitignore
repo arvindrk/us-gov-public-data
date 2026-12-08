@@ -50,3 +50,13 @@ docs/guide/api-keys.md
 docs/generated-sidebar.json
 docs/.vitepress/dist/
 docs/.vitepress/cache/
+
+# Private material for running a deployment: never committed to this public repo.
+# Runbooks, keys, local overrides and working notes stay outside version control.
+*.pem
+*.key
+*.private.md
+deploy/*.local*
+implementation-notes.md
+.cursor/
+.github/instructions/
