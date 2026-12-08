@@ -1,5 +1,6 @@
 ---
 title: "Best Case Positive Impact"
+description: "Case study built from live government APIs: senators who defied industry pressure to pass legislation with positive outcomes, using Congress, FEC, lobbying and USAspending data."
 ---
 
 # Best Case Positive Impact: One From Each Party

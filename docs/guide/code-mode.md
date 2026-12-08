@@ -1,5 +1,6 @@
 ---
 title: Code Mode
+description: "Code mode runs WASM-sandboxed JavaScript over large government API responses so AI agents keep only the data they need, cutting context use by 98 to 100 percent."
 ---
 
 # Code Mode
