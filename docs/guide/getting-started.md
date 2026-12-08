@@ -92,6 +92,11 @@ over the limit they get `429` with `Retry-After`. `clear_cache` isn't offered, s
 shared cache. Public mode reads the caller's IP and location from Cloudflare's headers, so serve it only
 through a Cloudflare Tunnel, with no ports open to the internet.
 
+With `DATABASE_URL` set as well, a public server records every tool call in Postgres: the tool and its
+arguments, the outcome and timing, upstream requests and cache hits, the caller's IP and location, and the MCP
+client. Create the table with `npm run db:migrate`. Records are written in batches and never slow down or fail
+a tool call. Outside public mode `DATABASE_URL` is ignored.
+
 The server speaks plain HTTP. For HTTPS, put it behind a reverse proxy (Caddy, nginx, a cloud load balancer)
 that terminates TLS and forwards to the server.
 

@@ -7,6 +7,9 @@
  * it came from the cache. The server then adds them to the result's
  * `meta.sources`, so a model can cite where numbers came from and see how
  * fresh they are.
+ *
+ * Contexts nest: a request is recorded in every enclosing one, so a wrapper
+ * around a tool (usage logging) sees the same sources as the tool's own.
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -21,16 +24,16 @@ export interface SourceRecord {
   cached: boolean;
 }
 
-const storage = new AsyncLocalStorage<SourceRecord[]>();
+const storage = new AsyncLocalStorage<SourceRecord[][]>();
 
-/** Record a request in the current tool call's context (no-op outside one). */
+/** Record a request in every enclosing tool call context (no-op outside one). */
 export function recordSource(source: SourceRecord): void {
-  storage.getStore()?.push(source);
+  for (const sources of storage.getStore() ?? []) sources.push(source);
 }
 
 /** Run `fn`, collecting the sources recorded while it runs. */
 export async function trackSources<T>(fn: () => Promise<T>): Promise<{ result: T; sources: SourceRecord[] }> {
   const sources: SourceRecord[] = [];
-  const result = await storage.run(sources, fn);
+  const result = await storage.run([...(storage.getStore() ?? []), sources], fn);
   return { result, sources };
 }

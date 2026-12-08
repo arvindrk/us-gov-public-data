@@ -141,3 +141,17 @@ export function budgetResult(result: unknown, maxBytes: number): unknown {
   }
   return result;
 }
+
+/** The text of a tool result: the string itself, or its text content parts joined. */
+export function resultText(result: unknown): string {
+  if (typeof result === "string") return result;
+  const content = (result as { content?: unknown } | null)?.content;
+  if (!Array.isArray(content)) return "";
+  return content.map(c => (c?.type === "text" && typeof c.text === "string" ? c.text : "")).join("\n");
+}
+
+/** True when budgetResult shortened the result (a truncatedToFit marker or a clipped-text note). */
+export function wasShortened(result: unknown): boolean {
+  const text = resultText(result);
+  return /"truncatedToFit"\s*:/.test(text) || text.includes("[response shortened from ");
+}

@@ -32,7 +32,7 @@ import "dotenv/config";
 import { readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { FastMCP, UserError } from "fastmcp";
+import { FastMCP, UserError, type Tool, type ToolParameters } from "fastmcp";
 import { z } from "zod";
 import { buildInstructions } from "./server/instructions.js";
 import { discoveryTools } from "./server/discovery.js";
@@ -46,6 +46,9 @@ import { maxResponseBytes } from "./server/response-budget.js";
 import { serveTool } from "./server/serve-tool.js";
 import { CallerRateLimiter, rateLimitsFromEnv } from "./server/rate-limit.js";
 import { buildToolRegistry } from "./server/tool-registry.js";
+import { createPostgresUsageSink, type UsageSink } from "./server/usage/sink.js";
+import { trackUsage, type UsageTracking } from "./server/usage/track.js";
+import { configuredEnv } from "./shared/env.js";
 import { executeInSandbox } from "./shared/sandbox.js";
 import { DOMAINS, authEnvVars, requiresKey, type ApiModule } from "./shared/types.js";
 import { PACKAGE_VERSION } from "./shared/version.js";
@@ -270,7 +273,27 @@ const AVAILABLE_TOOLS = new Set(activeModules.flatMap(m => [...m.tools.map(t => 
 const MAX_RESPONSE = maxResponseBytes();
 
 /** The tool as served to clients: `meta.sources` added, then the size budget (serve-tool.ts). */
-const withBudget = <T extends { execute: (args: any, ctx: any) => unknown }>(tool: T): T => serveTool(tool, MAX_RESPONSE);
+// ─── Usage logging ───────────────────────────────────────────────────
+// Public mode with DATABASE_URL records every tool call (usage/). It stays off
+// otherwise, so a local server never writes to the shared database.
+
+const databaseUrl = publicMode ? configuredEnv("DATABASE_URL") : undefined;
+const usageSink: UsageSink | undefined = databaseUrl ? await createPostgresUsageSink(databaseUrl) : undefined;
+const usage: UsageTracking | undefined = usageSink && {
+  sink: usageSink,
+  server: { transport, toolMode, serverVersion: PACKAGE_VERSION, moduleOf: name => registry.resolve(name)?.module ?? null },
+};
+
+/** A tool as registered: recorded as usage when logging is on. */
+const tracked = <T extends { name: string; execute: (args: any, ctx: any) => unknown }>(tool: T): T =>
+  usage ? trackUsage(tool, usage) : tool;
+
+/** A server tool, recorded as usage; typed so its `execute` arguments are inferred. */
+const trackedTool = <P extends ToolParameters>(tool: Tool<ServerSession, P>): Tool<ServerSession, P> => tracked(tool);
+
+/** A data tool as served: `meta.sources` and the size budget (serve-tool.ts), then usage. */
+const withBudget = <T extends { name: string; execute: (args: any, ctx: any) => unknown }>(tool: T): T =>
+  tracked(serveTool(tool, MAX_RESPONSE));
 
 for (const mod of activeModules) {
   if (toolMode === "full") {
@@ -341,7 +364,7 @@ server.addPrompts(await filterPrompts(buildAnalysisPrompts(), KNOWN_TOOLS, AVAIL
 
 // ─── Code mode tool ──────────────────────────────────────────────────
 
-server.addTool({
+server.addTool(trackedTool({
   name: "code_mode",
   description:
     "Run a JavaScript processing script against any tool's output in a WASM sandbox.\n" +
@@ -426,7 +449,7 @@ server.addTool({
     const tag = `[code-mode: ${(beforeBytes / 1024).toFixed(1)}KB → ${(afterBytes / 1024).toFixed(1)}KB (${reductionPct.toFixed(1)}% reduction)]`;
     return stdout ? `${stdout}\n\n${tag}` : `(script produced no console.log output)\n${tag}`;
   },
-});
+}));
 
 // ─── Auto-generate resources ─────────────────────────────────────────
 
@@ -544,6 +567,15 @@ if (transport === "httpStream") {
     : "no authentication";
   console.error(`MCP server listening on http://${host}:${port}/mcp (HTTP Stream, ${access})`);
   console.error(`${activeModules.length} modules, ${activeModules.reduce((n, m) => n + m.tools.length, 0)} tools`);
+  if (usageSink) {
+    console.error("Usage logging: on (Postgres)");
+    // Docker stops containers with SIGTERM: write the buffered records before exiting.
+    for (const signal of ["SIGTERM", "SIGINT"] as const) {
+      process.once(signal, () => {
+        void usageSink.close().finally(() => process.exit(0));
+      });
+    }
+  }
 } else {
   server.start({ transportType: "stdio" });
 }
