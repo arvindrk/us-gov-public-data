@@ -115,6 +115,13 @@ describe("Resource limits", () => {
     expect(result.error).toBeDefined();
   }, 15_000);
 
+  it("honors a shorter timeout (public mode)", async () => {
+    const started = Date.now();
+    const result = await executeInSandbox(SAMPLE_DATA, `while(true) {}`, { timeoutMs: 200 });
+    expect(result.error).toBeDefined();
+    expect(Date.now() - started).toBeLessThan(5_000);
+  });
+
   it("terminates memory bombs via memory limit", async () => {
     const result = await executeInSandbox(
       SAMPLE_DATA,

@@ -50,6 +50,7 @@ src/
     geo.ts                  # State names, USPS codes and FIPS codes
     query-escape.ts         # Escaping for SoQL/OData filters built from parameters
     env.ts                  # Optional settings; ignores .env.example placeholders
+    redact.ts               # Removes API keys from text that leaves the server (upstream errors)
     version.ts              # Package version and default User-Agent
     enum-utils.ts           # Zod enum helpers for tool parameters
     sandbox.ts              # WASM (QuickJS) sandbox for code mode

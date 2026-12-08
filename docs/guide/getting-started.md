@@ -89,7 +89,9 @@ requests, set `MCP_ALLOW_INSECURE_HTTP=1` instead. `/health` stays open for heal
 To run an open, public server, set `MCP_PUBLIC=1` (and no token). Callers are anonymous and limited per IP:
 60 requests a minute and 2,000 a day by default (`MCP_RATE_LIMIT_PER_MINUTE`, `MCP_RATE_LIMIT_PER_DAY`), and
 over the limit they get `429` with `Retry-After`. `clear_cache` isn't offered, so callers can't empty the
-shared cache. Public mode reads the caller's IP and location from Cloudflare's headers, so serve it only
+shared cache. Modules whose required key isn't set are left out, and the API reference doesn't list which keys
+the server holds. `code_mode` scripts stop after 2 seconds, and each caller gets 10 a minute and 300 a day.
+API keys are removed from upstream error messages before they reach callers. Public mode reads the caller's IP and location from Cloudflare's headers, so serve it only
 through a Cloudflare Tunnel, with no ports open to the internet.
 
 With `DATABASE_URL` set as well, a public server records every tool call in Postgres: the tool and its

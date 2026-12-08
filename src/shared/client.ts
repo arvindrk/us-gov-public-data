@@ -14,6 +14,7 @@
 
 import { CacheStore, DiskCache, resolveCacheRoot } from "./disk-cache.js";
 import { recordSource } from "./request-context.js";
+import { redactSecrets } from "./redact.js";
 
 // ─── Types ───────────────────────────────────────────────────────────
 
@@ -417,11 +418,29 @@ export function createClient(config: ClientConfig): ApiClient {
     return h;
   }
 
+  /** This client's credential values, as configured now. */
+  function secretValues(): string[] {
+    return auth ? Object.values(auth.envParams).map(v => process.env[v]?.trim() ?? "").filter(Boolean) : [];
+  }
+
+  /**
+   * Like send(), with this client's credentials removed from any error: some
+   * APIs echo the request URL, key included, in their error responses.
+   */
+  async function request<T>(...args: Parameters<typeof send>): Promise<T> {
+    try {
+      return await send<T>(...args);
+    } catch (error) {
+      if (error instanceof Error) error.message = redactSecrets(error.message, secretValues());
+      throw error;
+    }
+  }
+
   /**
    * @param cacheIdentity - URL and body WITHOUT credentials; identifies the
    *   response in the cache. Public data doesn't vary by API key.
    */
-  async function request<T>(
+  async function send<T>(
     url: string,
     cacheIdentity: string,
     init?: RequestInit,
