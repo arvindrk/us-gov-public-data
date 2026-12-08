@@ -8,13 +8,13 @@
     "source": "github"
   },
   "websiteUrl": "https://docs.us-public-data.org/",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "us-gov-public-data",
-      "version": "0.0.2",
+      "version": "0.0.3",
       "transport": {
         "type": "stdio"
       },
