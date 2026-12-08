@@ -145,7 +145,24 @@ jobs:
           TOKEN=$(openssl rand -hex 32)
           echo "::add-mask::$TOKEN"
           echo "TOKEN=$TOKEN" >> "$GITHUB_ENV"
-          docker run -d --name mcp -e MCP_AUTH_TOKEN="$TOKEN" -e MODULES=fred -p 8080:8080 us-gov-public-data:ci
+          docker run -d --name mcp -e MCP_AUTH_TOKEN="$TOKEN" -e MODULES=fred -p 8080:8080 \
+            -v ci-cache:/home/node/.cache us-gov-public-data:ci
+
+      - name: Keeps its cache on the mounted volume
+        run: |
+          for _ in $(seq 1 15); do
+            if docker logs mcp 2>&1 | grep -q "Response cache: /home/node/.cache/"; then exit 0; fi
+            sleep 1
+          done
+          docker logs mcp 2>&1 | grep "Response cache" || true
+          exit 1
+
+      - name: The cache volume survives a new container
+        run: |
+          docker run --rm --entrypoint sh -v ci-cache:/home/node/.cache us-gov-public-data:ci \
+            -c 'echo kept > /home/node/.cache/ci-probe'
+          kept=$(docker run --rm --entrypoint cat -v ci-cache:/home/node/.cache us-gov-public-data:ci /home/node/.cache/ci-probe)
+          test "$kept" = "kept"
 
       - name: Runs as a non-root user
         run: |

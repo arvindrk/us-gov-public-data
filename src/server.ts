@@ -50,6 +50,7 @@ import { CallerRateLimiter, rateLimitsFromEnv } from "./server/rate-limit.js";
 import { buildToolRegistry } from "./server/tool-registry.js";
 import { BufferedUsageSink } from "./server/usage/sink.js";
 import { trackUsage, type UsageTracking } from "./server/usage/track.js";
+import { diskCachePath } from "./shared/client.js";
 import { configuredEnv } from "./shared/env.js";
 import { executeInSandbox } from "./shared/sandbox.js";
 import { DOMAINS, authEnvVars, requiresKey, type ApiModule } from "./shared/types.js";
@@ -596,6 +597,9 @@ if (transport === "httpStream") {
     : "no authentication";
   console.error(`MCP server listening on http://${host}:${port}/mcp (HTTP Stream, ${access})`);
   console.error(`${activeModules.length} modules, ${activeModules.reduce((n, m) => n + m.tools.length, 0)} tools`);
+  // Without a writable cache directory the cache silently lives in memory and is lost on every restart.
+  const cacheDir = diskCachePath();
+  console.error(cacheDir ? `Response cache: ${cacheDir}` : "\u26A0 Response cache: memory only (no private cache directory could be created)");
   if (database && usageSink) {
     console.error("Usage logging and submit_feedback: on (Postgres)");
     // Docker stops containers with SIGTERM: write the buffered records before exiting.
