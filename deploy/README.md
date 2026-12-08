@@ -1,0 +1,104 @@
+# Deploying the public server
+
+How to run the server in public mode on a single Linux host, reached only through a Cloudflare Tunnel, with
+releases deployed from GitHub Actions. Values in `<angle brackets>` are yours to choose; none belong in this
+repository.
+
+```
+MCP client → Cloudflare → Tunnel → host: cloudflared ─▶ app (no published ports)
+                                         │               ├─ cache: Docker volume
+                                         │               └─ usage + feedback → Postgres
+GitHub release → Actions: build image → GHCR
+                          AWS sign-in (OIDC) → Systems Manager → host runs start.sh
+```
+
+## Files
+
+| File | Role |
+|---|---|
+| [`compose.yml`](compose.yml) | The app (public mode, cache volume, no published ports) and `cloudflared` |
+| [`start.sh`](start.sh) | Reads settings from Parameter Store into memory, migrates the database, starts the stack and waits until it is healthy |
+| [`../.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) | On a published release (or by hand): builds and pushes the image, then runs `start.sh` on the host |
+
+## One-time setup
+
+### 1. Host
+
+An ARM64 Linux host (the image is built for `linux/arm64`) with Docker, the AWS CLI and the Systems Manager
+agent, and **no inbound ports open**. On AWS, an EC2 instance with an instance profile that allows
+`AmazonSSMManagedInstanceCore` and reading your parameters:
+
+```json
+{ "Version": "2012-10-17", "Statement": [
+  { "Effect": "Allow", "Action": ["ssm:GetParametersByPath", "ssm:GetParameters"],
+    "Resource": "arn:aws:ssm:<region>:<account-id>:parameter/<parameter-path>/*" },
+  { "Effect": "Allow", "Action": "kms:Decrypt", "Resource": "*",
+    "Condition": { "StringEquals": { "kms:ViaService": "ssm.<region>.amazonaws.com" } } } ] }
+```
+
+### 2. Settings in Parameter Store
+
+One parameter per setting under `/<parameter-path>/`, named like the environment variable
+(`/<parameter-path>/FRED_API_KEY`). Use `SecureString` for keys, tokens and `DATABASE_URL`. Set at least:
+
+- `MCP_PUBLIC` = `1`
+- `DATABASE_URL`, for usage logging and feedback (optional)
+- `TUNNEL_TOKEN`, from step 3 (given only to `cloudflared`, never to the app)
+- the API keys you want to serve (see [`.env.example`](../.env.example))
+
+### 3. Cloudflare Tunnel
+
+Create a tunnel (Cloudflared connector), store its token as `TUNNEL_TOKEN`, and add a public hostname whose
+service is `http://app:8080`. To record city, region and timezone, turn on the **Add visitor location headers**
+managed transform. Public mode trusts Cloudflare's headers, so the app must not be reachable any other way.
+
+### 4. Deploy access
+
+Allow GitHub Actions to sign in to AWS with OIDC (identity provider `token.actions.githubusercontent.com`,
+audience `sts.amazonaws.com`) and create a role it can assume only from this repository's `production`
+environment:
+
+```json
+{ "Version": "2012-10-17", "Statement": [{
+  "Effect": "Allow",
+  "Principal": { "Federated": "arn:aws:iam::<account-id>:oidc-provider/token.actions.githubusercontent.com" },
+  "Action": "sts:AssumeRoleWithWebIdentity",
+  "Condition": { "StringEquals": {
+    "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+    "token.actions.githubusercontent.com:sub": "repo:<owner>/<repo>:environment:production" } } }] }
+```
+
+Its permissions: run shell commands on the one host, and read the result.
+
+```json
+{ "Version": "2012-10-17", "Statement": [
+  { "Effect": "Allow", "Action": "ssm:SendCommand", "Resource": [
+      "arn:aws:ec2:<region>:<account-id>:instance/<instance-id>",
+      "arn:aws:ssm:<region>::document/AWS-RunShellScript" ] },
+  { "Effect": "Allow", "Action": "ssm:GetCommandInvocation", "Resource": "*" } ] }
+```
+
+### 5. GitHub
+
+Create an environment named `production` (Settings, then Environments) with these **secrets**. Secrets, not
+variables: only secrets are masked in the public workflow logs.
+
+| Secret | Value |
+|---|---|
+| `AWS_DEPLOY_ROLE_ARN` | The deploy role from step 4 |
+| `AWS_REGION` | The host's region |
+| `EC2_INSTANCE_ID` | The host |
+| `PARAMETER_PATH` | `/<parameter-path>/` |
+
+After the first image is pushed, make the package public (the repository's Packages, then Package settings),
+so the host can pull it without credentials. The image holds no secrets.
+
+## Deploying
+
+Publishing a GitHub release deploys it. To deploy a tag again (for example to roll back), run the **Deploy**
+workflow by hand with that tag. The workflow reports only whether the deploy succeeded; the host's output
+stays in Systems Manager's command history.
+
+On the host, `start.sh` pulls the image, runs `scripts/db-migrate.mjs` from it, starts both containers, waits
+until the app's health check passes, and removes unused images. The response cache lives in the `cache`
+volume, so it survives redeploys.

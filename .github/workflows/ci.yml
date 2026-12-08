@@ -130,6 +130,17 @@ jobs:
       - name: Build image
         run: docker build -t us-gov-public-data:ci .
 
+      - name: Carries its database migrations
+        run: |
+          set +e
+          out=$(docker run --rm --entrypoint node us-gov-public-data:ci scripts/db-migrate.mjs 2>&1)
+          code=$?
+          set -e
+          echo "$out"
+          test "$code" -ne 0
+          echo "$out" | grep -q "DATABASE_URL is not set"
+          docker run --rm --entrypoint ls us-gov-public-data:ci migrations | grep -q '^001_tool_calls.sql$'
+
       - name: Refuses to start without MCP_AUTH_TOKEN
         run: |
           set +e
