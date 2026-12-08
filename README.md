@@ -5,7 +5,7 @@
 **A free hosted MCP server for 40+ U.S. government data APIs at [mcp.us-public-data.org](https://docs.us-public-data.org/guide/getting-started#hosted-server). No install, no keys.**<br>
 Also a typed TypeScript SDK, and self-hostable with your own API keys.
 
-[![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/install-mcp?name=us-gov-public-data&config=eyJ1cmwiOiJodHRwczovL21jcC51cy1wdWJsaWMtZGF0YS5vcmcvbWNwIn0%3D)
+[![Add to Cursor](https://img.shields.io/badge/Cursor-Add_MCP_server-000000?logo=cursor&logoColor=white)](https://cursor.com/install-mcp?name=us-gov-public-data&config=eyJ1cmwiOiJodHRwczovL21jcC51cy1wdWJsaWMtZGF0YS5vcmcvbWNwIn0%3D)
 [![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_MCP_server-0098FF?logo=visualstudiocode&logoColor=white)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522us-gov-public-data%2522%252C%2522type%2522%253A%2522http%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fmcp.us-public-data.org%252Fmcp%2522%257D)
 [![Add to Claude](https://img.shields.io/badge/Claude-Add_custom_connector-D97757?logo=anthropic&logoColor=white)](https://docs.us-public-data.org/guide/getting-started#hosted-server)
 
