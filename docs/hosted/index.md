@@ -34,4 +34,11 @@ https://mcp.us-public-data.org/mcp
 - **Feedback:** agents can call `submit_feedback` when data or a format is missing.
 - **Privacy:** tool calls are recorded to improve the project; see the [privacy notice](/privacy).
 
+## Listings
+
+Listed in the [official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.arvindrk/us-gov-public-data)
+and on Glama as a [hosted connector](https://glama.ai/mcp/connectors/io.github.arvindrk/us-gov-public-data)
+and an [open-source server](https://glama.ai/mcp/servers/arvindrk/us-gov-public-data), where you can browse the tools
+and try them in the browser.
+
 See the [FAQ](/faq), [use cases](/use-cases), or [how it compares](/compare).
