@@ -1,8 +1,9 @@
 // Auto-generates docs pages from compiled API modules.
-// Produces: index.md, guide/tools.md, guide/data-sources.md, guide/api-keys.md, generated-sidebar.json
+// Produces: index.md, guide/tools.md, guide/data-sources.md, guide/api-keys.md, sources/<module>.md,
+// generated-sidebar.json
 // Run: npm run docs:generate
 
-import { readdirSync, writeFileSync, existsSync } from "fs";
+import { mkdirSync, readdirSync, rmSync, writeFileSync, existsSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 
@@ -10,6 +11,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, "../..");
 const APIS_DIR = join(ROOT, "dist/apis");
 const GUIDE_DIR = join(__dirname, "../guide");
+const SOURCES_DIR = join(__dirname, "../sources");
 
 if (!existsSync(APIS_DIR)) {
   console.error("dist/apis not found — run `npm run build` first");
@@ -41,6 +43,8 @@ for (const dir of apiDirs) {
       tools: mod.tools ?? [],
       prompts: mod.prompts ?? [],
       reference: mod.reference ?? null,
+      domains: mod.domains ?? [],
+      crossRef: mod.crossRef ?? [],
     });
   } catch (err) {
     console.error(`  WARN  ${dir}: ${err.message}`);
@@ -77,6 +81,76 @@ function slugify(text) {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 }
 
+/** "FRED (Federal Reserve Economic Data)" → "FRED" */
+const shortName = m => m.displayName.replace(/\s*\(.*\)\s*$/, "").trim();
+
+const firstSentence = text => {
+  const t = String(text ?? "").replace(/\s+/g, " ").trim();
+  const end = t.search(/\.\s/);
+  return end === -1 ? t : t.slice(0, end + 1);
+};
+
+const capitalize = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** A sentence of at most `max` characters: whole if it fits, else cut at a word with "…". */
+const clip = (text, max) => text.length <= max ? `${text}.` : `${text.slice(0, text.lastIndexOf(" ", max)).replace(/[\s,;:—-]+$/, "")}…`;
+
+/**
+ * One page per data source, built only from that module's metadata (what it
+ * covers, the questions it answers, its tools, how to use it, related sources),
+ * so each page is specific to its agency.
+ */
+function sourcePage(m, all) {
+  const name = shortName(m);
+  const summary = m.description.replace(/[.\s]+$/, "");
+  const related = all
+    .filter(o => o !== m && o.domains.some(d => m.domains.includes(d)))
+    .sort((a, b) => b.domains.filter(d => m.domains.includes(d)).length - a.domains.filter(d => m.domains.includes(d)).length)
+    .slice(0, 6);
+  const questions = [...new Set(m.crossRef.map(r => r.question))].slice(0, 8);
+  const envVars = m.auth ? [].concat(m.auth.envVar) : [];
+  const keyLine = !m.auth
+    ? "No API key needed."
+    : m.auth.optional
+      ? `Works without a key; a free key (\`${envVars.join("`, `")}\`, [sign up](${m.auth.signup})) raises the rate limits.`
+      : `Needs a free key: \`${envVars.join("`, `")}\` ([sign up](${m.auth.signup})).`;
+  const docs = Object.entries(m.reference?.docs ?? {});
+  const lines = [
+    "---",
+    "# Auto-generated — do not edit. Run: npm run docs:generate",
+    `title: "${name} MCP Server"`,
+    `description: "${escQuote(`${name} MCP server: ${clip(summary, 90)} Free hosted at mcp.us-public-data.org, or as a TypeScript SDK.`)}"`,
+    "---",
+    "",
+    `# ${name} MCP server`,
+    "",
+    `**${m.displayName}**: ${summary}.`,
+    "",
+    `Use it through the free [hosted MCP server](/hosted/) at \`https://mcp.us-public-data.org/mcp\` (no install, no keys),`,
+    `the [TypeScript SDK](/guide/sdk-usage) (\`us-gov-public-data/sdk/${m.dir}\`), or a [self-hosted](/guide/getting-started) server.`,
+    "",
+  ];
+  if (questions.length) {
+    lines.push("## Good for", "", ...questions.map(q => `- ${capitalize(q)}`), "");
+  }
+  lines.push(`## Tools (${m.tools.length})`, "", "| Tool | What it does |", "|---|---|");
+  for (const t of m.tools) lines.push(`| \`${t.name}\` | ${escPipe(firstSentence(t.description))} |`);
+  lines.push("");
+  if (m.workflow || m.tips) {
+    lines.push("## Tips", "");
+    if (m.workflow) lines.push(`**Workflow:** ${escPipe(m.workflow)}`, "");
+    if (m.tips) lines.push(escPipe(m.tips), "");
+  }
+  lines.push("## Self-hosting", "", keyLine, "");
+  if (related.length) {
+    lines.push("## Related data sources", "", related.map(o => `[${shortName(o)}](/sources/${o.dir})`).join(" · "), "");
+  }
+  if (docs.length) {
+    lines.push("## Official documentation", "", ...docs.map(([label, url]) => `- [${label}](${url})`), "");
+  }
+  return lines.join("\n");
+}
+
 /** Format auth for display: `KEY_NAME`, `KEY_NAME` (optional), or "None" */
 function fmtAuth(m) {
   if (!m.auth) return "None";
@@ -94,6 +168,11 @@ function truncate(s, max = 120) {
 /** Escape pipe and backslash characters for markdown tables */
 function escPipe(s) {
   return s.replace(/\\/g, "\\\\").replace(/\|/g, "\\|");
+}
+
+/** Escape backslashes and double quotes for a YAML double-quoted string */
+function escQuote(s) {
+  return s.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }
 
 const grouped = groupByCategory(modules);
@@ -155,7 +234,7 @@ for (const cat of CATEGORY_ORDER) {
 
   for (const m of mods) {
     const desc = escPipe(truncate(m.description));
-    section += `| **${m.displayName}** | ${m.tools.length} | ${desc} | ${fmtAuth(m)} |\n`;
+    section += `| **[${m.displayName}](/sources/${m.dir})** | ${m.tools.length} | ${desc} | ${fmtAuth(m)} |\n`;
   }
 
   dsSections.push(section);
@@ -191,6 +270,13 @@ For setup instructions, see [API Keys](/guide/api-keys).
 writeFileSync(join(GUIDE_DIR, "data-sources.md"), dataSourcesPage, "utf-8");
 console.log(`data-sources.md: ${modules.length} APIs in ${dsSections.length} categories`);
 
+// ── 2b. One page per data source ──
+
+rmSync(SOURCES_DIR, { recursive: true, force: true });
+mkdirSync(SOURCES_DIR, { recursive: true });
+for (const m of modules) writeFileSync(join(SOURCES_DIR, `${m.dir}.md`), sourcePage(m, modules), "utf-8");
+console.log(`sources/: ${modules.length} pages`);
+
 // ── 3. Generate sidebar fragments ──
 
 // Tools sidebar: category → anchor links with tool count badge
@@ -205,14 +291,15 @@ for (const cat of CATEGORY_ORDER) {
   });
 }
 
-// Data sources sidebar: category → anchor links with API count badge
+// Data sources sidebar: category → its source pages
 const dsSidebar = [];
 for (const cat of CATEGORY_ORDER) {
   const mods = grouped[cat];
   if (!mods?.length) continue;
   dsSidebar.push({
     text: `<span style="display:flex;justify-content:space-between;width:100%">${cat}<span class="VPBadge tip">${mods.length}</span></span>`,
-    link: `/guide/data-sources#${slugify(cat)}`,
+    collapsed: true,
+    items: mods.map(m => ({ text: shortName(m), link: `/sources/${m.dir}` })),
   });
 }
 

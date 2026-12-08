@@ -77,6 +77,7 @@ const mdUrl = (path: string) => `${SITE_URL}${path.endsWith("/") ? `${path}index
 
 const SECTIONS: { name: string; match: (p: string) => boolean }[] = [
   { name: "Guide", match: p => /^guide\/(getting-started|api-keys|mcp-usage|sdk-usage|code-mode|architecture|adding-modules)\.md$/.test(p) },
+  { name: "Data sources", match: p => p.startsWith("sources/") },
   { name: "Reference", match: p => /^guide\/(tools|data-sources)\.md$/.test(p) || p === "api/index.md" },
   { name: "Showcases", match: p => p.startsWith("guide/") },
   // One entry per SDK module; per-symbol pages stay reachable via the sitemap and .md copies.
