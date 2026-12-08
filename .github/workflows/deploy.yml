@@ -83,8 +83,10 @@ jobs:
           DEPLOY_REGION: ${{ secrets.AWS_REGION }}
         run: |
           source="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${TAG}/deploy"
+          # Systems Manager runs this with /bin/sh (dash on Ubuntu), so it sticks to POSIX sh;
+          # start.sh itself runs under bash.
           script=$(cat <<EOF
-          set -euo pipefail
+          set -eu
           mkdir -p /opt/us-gov-public-data && cd /opt/us-gov-public-data
           curl -fsSL "$source/compose.yml" -o compose.yml
           curl -fsSL "$source/start.sh" -o start.sh
