@@ -97,7 +97,8 @@ through a Cloudflare Tunnel, with no ports open to the internet.
 With `DATABASE_URL` set as well, a public server records every tool call in Postgres: the tool and its
 arguments, the outcome and timing, upstream requests and cache hits, the caller's IP and location, and the MCP
 client. Create the table with `npm run db:migrate`. Records are written in batches and never slow down or fail
-a tool call. It also offers `submit_feedback`, which lets agents report data the tools don't cover, formats
+a tool call (a server open to others should publish a privacy notice, like
+[this project's](/privacy)). It also offers `submit_feedback`, which lets agents report data the tools don't cover, formats
 that don't fit, or broken tools; submissions go to a `feedback` table (3 a minute and 20 a day per caller).
 Outside public mode `DATABASE_URL` is ignored.
 

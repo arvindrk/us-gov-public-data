@@ -141,6 +141,11 @@ This is a community-driven effort — if you find something that's broken or cou
 
 All data is sourced from official U.S. government and international APIs — the server does not generate, modify, or editorialize any data.
 
+## Privacy
+
+The hosted server records tool calls and feedback to improve the project; running the package yourself sends
+nothing to the maintainer. See the [privacy notice](https://docs.us-public-data.org/privacy).
+
 ## License
 
 MIT
