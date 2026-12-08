@@ -172,9 +172,9 @@ jobs:
         run: ./mcp-publisher login github-oidc
 
       - name: Publish server.json
-        # npm can take a moment to serve a just-published version.
+        # npm can take a few minutes to serve a just-published version.
         run: |
-          for attempt in 1 2 3; do
+          for attempt in $(seq 1 10); do
             if ./mcp-publisher publish; then exit 0; fi
             echo "Attempt $attempt failed; retrying in 30s."
             sleep 30
