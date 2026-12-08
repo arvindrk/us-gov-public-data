@@ -17,6 +17,11 @@ export function authNote(m: Pick<ApiModule, "auth">): string {
     : `Requires ${vars}.`;
 }
 
+/** "a, b and c" */
+function listNames(names: string[]): string {
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names.join("");
+}
+
 /**
  * Build the full MCP instructions string from module metadata.
  *
@@ -28,14 +33,15 @@ export function authNote(m: Pick<ApiModule, "auth">): string {
  */
 export function buildInstructions(
   modules: ApiModule[],
-  opts: { discovery?: boolean; toolCount?: number } = {},
+  opts: { discovery?: boolean; toolCount?: number; serverTools?: string[] } = {},
 ): string {
   const sections: string[] = [];
 
   if (opts.discovery) {
     sections.push(
       "== TOOL DISCOVERY ==\n" +
-      `This server lists only find_tools, call_tool, code_mode and clear_cache. Its ${opts.toolCount ?? "data"} data tools ` +
+      `This server lists only ${listNames(["find_tools", "call_tool", ...(opts.serverTools ?? ["code_mode", "clear_cache"])])}. ` +
+      `Its ${opts.toolCount ?? "data"} data tools ` +
       "are reached through them: find_tools searches by keyword and returns names, descriptions and input schemas, " +
       "and call_tool({ name, arguments }) runs one. Tool names mentioned below are run with call_tool.",
     );

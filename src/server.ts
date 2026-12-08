@@ -36,7 +36,7 @@ import { FastMCP, UserError } from "fastmcp";
 import { z } from "zod";
 import { buildInstructions } from "./server/instructions.js";
 import { discoveryTools } from "./server/discovery.js";
-import { bearerAuthenticator, planHttpAuth, type HttpAuthPlan } from "./server/http-auth.js";
+import { bearerAuthenticator, planHttpAuth, publicAuthenticator, type HttpAuthPlan, type ServerSession } from "./server/http-auth.js";
 import { createServerLogger } from "./server/logger.js";
 import { selectModules } from "./server/module-selection.js";
 import { filterPrompts } from "./server/prompt-filter.js";
@@ -44,6 +44,7 @@ import { buildAnalysisPrompts } from "./server/prompts.js";
 import { modulesWithReference, referenceUri, renderReference } from "./server/reference-resources.js";
 import { maxResponseBytes } from "./server/response-budget.js";
 import { serveTool } from "./server/serve-tool.js";
+import { CallerRateLimiter, rateLimitsFromEnv } from "./server/rate-limit.js";
 import { buildToolRegistry } from "./server/tool-registry.js";
 import { executeInSandbox } from "./shared/sandbox.js";
 import { DOMAINS, authEnvVars, requiresKey, type ApiModule } from "./shared/types.js";
@@ -207,6 +208,20 @@ if (transport === "httpStream") {
   }
 }
 
+/** Open to anyone behind Cloudflare: anonymous callers, rate limited, no cache clearing. */
+const publicMode = httpAuth?.mode === "public";
+const rateLimits = rateLimitsFromEnv();
+
+/** Server tools besides the data tools; clear_cache would let any public caller empty the shared cache. */
+const SERVER_TOOL_NAMES = publicMode ? ["code_mode"] : ["code_mode", "clear_cache"];
+
+function authenticator() {
+  if (httpAuth?.mode === "token") return bearerAuthenticator(httpAuth.token);
+  if (httpAuth?.mode === "public") return publicAuthenticator(new CallerRateLimiter(rateLimits));
+  return undefined;
+}
+const authenticate = authenticator();
+
 // ─── Server ──────────────────────────────────────────────────────────
 
 /** Old tool names → current names, from the loaded modules' `deprecatedAliases`. */
@@ -215,12 +230,16 @@ const TOOL_ALIASES: Record<string, string> = Object.assign({}, ...activeModules.
 // Validated entry point for calling module tools from server-side features.
 const registry = buildToolRegistry(activeModules, TOOL_ALIASES);
 
-const server = new FastMCP({
+const server = new FastMCP<ServerSession>({
   name: "US Government Public Data",
   version: PACKAGE_VERSION as `${number}.${number}.${number}`,
   logger,
-  instructions: buildInstructions(activeModules, { discovery: toolMode === "discovery", toolCount: registry.size }),
-  ...(httpAuth?.mode === "token" ? { authenticate: bearerAuthenticator(httpAuth.token) } : {}),
+  instructions: buildInstructions(activeModules, {
+    discovery: toolMode === "discovery",
+    toolCount: registry.size,
+    serverTools: SERVER_TOOL_NAMES,
+  }),
+  ...(authenticate ? { authenticate } : {}),
 });
 
 // ─── Register all module tools + prompts ─────────────────────────────
@@ -288,7 +307,7 @@ if (toolMode === "full") {
 
 // ─── clear_cache tool ────────────────────────────────────────────────
 
-server.addTool({
+if (!publicMode) server.addTool({
   name: "clear_cache",
   description: "Clear cached API responses to force fresh data on next query. " +
     "Specify a source name or omit to clear all.",
@@ -520,7 +539,9 @@ if (transport === "httpStream") {
     transportType: "httpStream",
     httpStream: { port, host },
   });
-  const access = httpAuth?.mode === "token" ? "bearer token required" : "no authentication";
+  const access = httpAuth?.mode === "token" ? "bearer token required"
+    : publicMode ? `public, ${rateLimits.perMinute}/min and ${rateLimits.perDay}/day per caller`
+    : "no authentication";
   console.error(`MCP server listening on http://${host}:${port}/mcp (HTTP Stream, ${access})`);
   console.error(`${activeModules.length} modules, ${activeModules.reduce((n, m) => n + m.tools.length, 0)} tools`);
 } else {

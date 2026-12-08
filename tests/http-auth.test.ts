@@ -3,7 +3,8 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { bearerAuthenticator, isLoopbackHost, planHttpAuth } from "../src/server/http-auth.js";
+import { bearerAuthenticator, isLoopbackHost, planHttpAuth, publicAuthenticator } from "../src/server/http-auth.js";
+import { CallerRateLimiter } from "../src/server/rate-limit.js";
 
 const TOKEN = "0123456789abcdef0123456789abcdef";
 
@@ -64,5 +65,36 @@ describe("bearerAuthenticator", () => {
 
   it("rejects a missing request (not used over stdio)", async () => {
     await expect(auth(undefined)).rejects.toBeInstanceOf(Response);
+  });
+});
+
+describe("public mode", () => {
+  it("plans an open server with MCP_PUBLIC=1 on any host", () => {
+    expect(planHttpAuth("0.0.0.0", { MCP_PUBLIC: "1" })).toEqual({ mode: "public" });
+  });
+
+  it("refuses MCP_PUBLIC=1 together with MCP_AUTH_TOKEN", () => {
+    expect(() => planHttpAuth("0.0.0.0", { MCP_PUBLIC: "1", MCP_AUTH_TOKEN: TOKEN })).toThrow(/Unset one of them/);
+  });
+
+  const request = (ip: string) =>
+    ({ headers: { "cf-connecting-ip": ip, "cf-ipcountry": "US" }, socket: {} }) as unknown as import("node:http").IncomingMessage;
+
+  it("accepts anonymous requests and attributes them to the caller", async () => {
+    const auth = publicAuthenticator(new CallerRateLimiter({ perMinute: 5, perDay: 5 }));
+    const session = await auth(request("203.0.113.9"));
+    expect(session.authenticated).toBe(true);
+    expect(session.caller).toMatchObject({ ip: "203.0.113.9", country: "US" });
+  });
+
+  it("answers a caller over its limit with 429 and Retry-After", async () => {
+    const auth = publicAuthenticator(new CallerRateLimiter({ perMinute: 1, perDay: 5 }));
+    await auth(request("203.0.113.9"));
+    const thrown = await auth(request("203.0.113.9")).catch(e => e);
+    expect(thrown).toBeInstanceOf(Response);
+    expect(thrown.status).toBe(429);
+    expect(Number(thrown.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(await thrown.json()).toMatchObject({ error: "rate_limited" });
+    await expect(auth(request("198.51.100.1"))).resolves.toMatchObject({ authenticated: true });
   });
 });

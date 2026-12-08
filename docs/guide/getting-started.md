@@ -86,6 +86,12 @@ Without `MCP_AUTH_TOKEN`, the server refuses to listen on a non-loopback address
 the port could use it and your API keys. If a reverse proxy in front of the server already authenticates
 requests, set `MCP_ALLOW_INSECURE_HTTP=1` instead. `/health` stays open for health checks.
 
+To run an open, public server, set `MCP_PUBLIC=1` (and no token). Callers are anonymous and limited per IP:
+60 requests a minute and 2,000 a day by default (`MCP_RATE_LIMIT_PER_MINUTE`, `MCP_RATE_LIMIT_PER_DAY`), and
+over the limit they get `429` with `Retry-After`. `clear_cache` isn't offered, so callers can't empty the
+shared cache. Public mode reads the caller's IP and location from Cloudflare's headers, so serve it only
+through a Cloudflare Tunnel, with no ports open to the internet.
+
 The server speaks plain HTTP. For HTTPS, put it behind a reverse proxy (Caddy, nginx, a cloud load balancer)
 that terminates TLS and forwards to the server.
 
