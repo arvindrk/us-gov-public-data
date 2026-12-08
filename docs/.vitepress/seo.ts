@@ -5,7 +5,7 @@ import type { HeadConfig, PageData, SiteConfig } from "vitepress";
 export const SITE_URL = "https://docs.us-public-data.org";
 export const SITE_NAME = "US Government Public Data MCP";
 export const SITE_DESCRIPTION =
-  "Open-source MCP server and TypeScript SDK for 40+ U.S. government data APIs: 300+ tools for Treasury, FRED, BLS, Census, Congress, FEC, SEC, FDA, CDC and more.";
+  "Free hosted MCP server for 40+ U.S. government data APIs at mcp.us-public-data.org: no install, no keys. 350+ tools for Treasury, FRED, BLS, Census, Congress, FEC, SEC, FDA, CDC and more, plus a TypeScript SDK.";
 const REPO_URL = "https://github.com/arvindrk/us-gov-public-data";
 const NPM_URL = "https://www.npmjs.com/package/us-gov-public-data";
 
@@ -76,6 +76,8 @@ const stripFrontmatter = (md: string) => md.replace(/^---\n[\s\S]*?\n---\n/, "")
 const mdUrl = (path: string) => `${SITE_URL}${path.endsWith("/") ? `${path}index` : path}.md`;
 
 const SECTIONS: { name: string; match: (p: string) => boolean }[] = [
+  { name: "Hosted server", match: p => p.startsWith("hosted/") },
+  { name: "About", match: p => /^(faq|compare|use-cases|privacy)\.md$/.test(p) },
   { name: "Guide", match: p => /^guide\/(getting-started|api-keys|mcp-usage|sdk-usage|code-mode|architecture|adding-modules)\.md$/.test(p) },
   { name: "Reference", match: p => /^guide\/(tools|data-sources)\.md$/.test(p) || p === "api/index.md" },
   { name: "Showcases", match: p => p.startsWith("guide/") },
