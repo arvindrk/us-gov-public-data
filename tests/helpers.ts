@@ -7,7 +7,7 @@
 
 /// <reference types="vite/client" />
 
-import { readdirSync, existsSync } from "node:fs";
+import { readdirSync, existsSync, readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -84,4 +84,12 @@ export function getAllTools(): [string, ModuleTool][] {
     }
   }
   return result;
+}
+
+// ─── Migrations ──────────────────────────────────────────────────────
+
+/** Column names a migration's CREATE TABLE declares, in order (one column per line). */
+export function migrationColumns(file: string): string[] {
+  const sql = readFileSync(join(__dirname, "..", "migrations", file), "utf8");
+  return [...sql.matchAll(/^\s{2}([a-z_]+)\s+(?:bigint|timestamptz|text|jsonb|integer|boolean|inet|double precision)\b/gm)].map(m => m[1]);
 }

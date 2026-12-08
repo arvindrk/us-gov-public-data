@@ -2,12 +2,12 @@
  * Usage records for tool calls (src/server/usage/record.ts).
  */
 
-import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import {
   MAX_ERROR_MESSAGE_LENGTH, TOOL_CALL_COLUMNS, buildToolCallRecord, resolveTarget,
   type ServerFacts, type ToolCallObservation,
 } from "../src/server/usage/record.js";
+import { migrationColumns } from "./helpers.js";
 
 const server: ServerFacts = {
   transport: "httpStream",
@@ -31,10 +31,7 @@ const call = (overrides: Partial<ToolCallObservation> = {}): ToolCallObservation
     { url: "https://api.stlouisfed.org/a", method: "GET", fetchedAt: 1, cached: true },
     { url: "https://api.stlouisfed.org/b", method: "GET", fetchedAt: 2, cached: false },
   ],
-  session: { authenticated: true, caller },
-  client: { name: "claude-ai", version: "0.9" },
-  sessionId: "s-1",
-  requestId: "7",
+  context: { session: { authenticated: true, caller }, client: { version: { name: "claude-ai", version: "0.9" } }, sessionId: "s-1", requestId: "7" },
   ...overrides,
 });
 
@@ -89,7 +86,7 @@ describe("buildToolCallRecord", () => {
   });
 
   it("leaves caller and client fields empty without a session (stdio)", () => {
-    const record = buildToolCallRecord(call({ session: undefined, client: undefined, sessionId: undefined, requestId: undefined }), server);
+    const record = buildToolCallRecord(call({ context: undefined }), server);
     expect([record.ip, record.country, record.client_name, record.session_id]).toEqual([null, null, null, null]);
   });
 
@@ -122,10 +119,7 @@ describe("TOOL_CALL_COLUMNS", () => {
   });
 
   it("matches the columns the migration creates", () => {
-    const sql = readFileSync(new URL("../migrations/001_tool_calls.sql", import.meta.url), "utf8");
-    const created = [...sql.matchAll(/^\s{2}([a-z_]+)\s+(?:bigint|timestamptz|text|jsonb|integer|boolean|inet|double precision)\b/gm)]
-      .map(m => m[1])
-      .filter(c => c !== "id");
+    const created = migrationColumns("001_tool_calls.sql").filter(c => c !== "id");
     expect(created.sort()).toEqual([...TOOL_CALL_COLUMNS].sort());
   });
 });

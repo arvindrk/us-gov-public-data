@@ -3,7 +3,7 @@
  * tool's own result or error; recording problems are logged, never thrown.
  */
 
-import type { ServerSession } from "../http-auth.js";
+import type { ToolCallContext } from "../context-columns.js";
 import { trackSources } from "../../shared/request-context.js";
 import { buildToolCallRecord, type ServerFacts } from "./record.js";
 import type { UsageSink } from "./sink.js";
@@ -14,19 +14,12 @@ export interface UsageTracking {
   log?: (message: string) => void;
 }
 
-interface ToolContext {
-  session?: ServerSession;
-  client?: { version?: { name?: string; version?: string } };
-  sessionId?: string;
-  requestId?: string;
-}
-
 type Outcome = { ok: true; result: unknown } | { ok: false; error: unknown };
 
 export function trackUsage<T extends { name: string; execute: (args: any, ctx: any) => unknown }>(tool: T, usage: UsageTracking): T {
   return {
     ...tool,
-    execute: async (args: unknown, ctx: ToolContext | undefined) => {
+    execute: async (args: unknown, ctx: ToolCallContext | undefined) => {
       const startedAt = Date.now();
       const { result: outcome, sources } = await trackSources(async (): Promise<Outcome> => {
         try {
@@ -43,10 +36,7 @@ export function trackUsage<T extends { name: string; execute: (args: any, ctx: a
           finishedAt: Date.now(),
           outcome,
           sources,
-          session: ctx?.session,
-          client: ctx?.client?.version,
-          sessionId: ctx?.sessionId,
-          requestId: ctx?.requestId,
+          context: ctx,
         }, usage.server));
       } catch (error) {
         (usage.log ?? console.error)(`usage: could not record ${tool.name}: ${(error as Error).message}`);

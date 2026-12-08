@@ -3,7 +3,8 @@
  */
 
 import { describe, it, expect, vi } from "vitest";
-import { BufferedUsageSink, INSERT_TOOL_CALLS, type Query } from "../src/server/usage/sink.js";
+import type { Query } from "../src/server/database.js";
+import { BufferedUsageSink, INSERT_TOOL_CALLS } from "../src/server/usage/sink.js";
 import type { ToolCallRecord } from "../src/server/usage/record.js";
 
 const row = (tool_name: string) => ({ tool_name }) as ToolCallRecord;
@@ -18,6 +19,7 @@ function fakeDatabase() {
       throw new Error("connection refused");
     }
     batches.push((JSON.parse(params[0] as string) as ToolCallRecord[]).map(r => r.tool_name));
+    return { rows: [] };
   };
   return { query, batches, failNext: (n: number) => { failures = n; } };
 }
@@ -36,14 +38,12 @@ describe("BufferedUsageSink", () => {
     await sink.close();
   });
 
-  it("writes everything buffered on close, in batches, then releases the connection", async () => {
+  it("writes everything buffered on close, in batches", async () => {
     const db = fakeDatabase();
-    const release = vi.fn(async () => {});
-    const sink = new BufferedUsageSink(db.query, { ...quiet, batchSize: 2 }, release);
+    const sink = new BufferedUsageSink(db.query, { ...quiet, batchSize: 2 });
     for (const t of ["a", "b", "c"]) sink.record(row(t));
     await sink.close();
-    expect(db.batches.flat()).toEqual(["a", "b", "c"]);
-    expect(release).toHaveBeenCalledOnce();
+    expect(db.batches).toEqual([["a", "b"], ["c"]]);
   });
 
   it("retries a failed batch on the next flush, keeping order", async () => {

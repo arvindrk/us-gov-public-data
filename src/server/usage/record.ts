@@ -5,11 +5,11 @@
  * Field names are the `tool_calls` column names (migrations/001_tool_calls.sql).
  */
 
-import type { ServerSession } from "../http-auth.js";
+import { contextColumns, type ContextColumns, type ToolCallContext } from "../context-columns.js";
 import { resultText, wasShortened } from "../response-budget.js";
 import type { SourceRecord } from "../../shared/request-context.js";
 
-export interface ToolCallRecord {
+export interface ToolCallRecord extends ContextColumns {
   occurred_at: string;
   tool_name: string;
   module: string | null;
@@ -23,20 +23,6 @@ export interface ToolCallRecord {
   upstream_requests: number;
   cache_hits: number;
   sources: SourceRecord[];
-  ip: string | null;
-  user_agent: string | null;
-  country: string | null;
-  region: string | null;
-  region_code: string | null;
-  city: string | null;
-  postal_code: string | null;
-  timezone: string | null;
-  continent: string | null;
-  latitude: number | null;
-  longitude: number | null;
-  client_name: string | null;
-  client_version: string | null;
-  session_id: string | null;
   request_id: string | null;
   transport: string;
   tool_mode: string;
@@ -62,10 +48,7 @@ export interface ToolCallObservation {
   finishedAt: number;
   outcome: { ok: true; result: unknown } | { ok: false; error: unknown };
   sources: SourceRecord[];
-  session?: ServerSession;
-  client?: { name?: string; version?: string };
-  sessionId?: string;
-  requestId?: string;
+  context?: ToolCallContext;
 }
 
 /** Facts about this server, the same for every call. */
@@ -99,7 +82,6 @@ function errorMessage(error: unknown): string {
 
 export function buildToolCallRecord(call: ToolCallObservation, server: ServerFacts): ToolCallRecord {
   const target = resolveTarget(call.toolName, call.args);
-  const caller = call.session?.caller;
   const ok = call.outcome.ok;
   const result = call.outcome.ok ? call.outcome.result : undefined;
   return {
@@ -116,21 +98,8 @@ export function buildToolCallRecord(call: ToolCallObservation, server: ServerFac
     upstream_requests: call.sources.length,
     cache_hits: call.sources.filter(s => s.cached).length,
     sources: call.sources,
-    ip: caller?.ip ?? null,
-    user_agent: caller?.userAgent ?? null,
-    country: caller?.country ?? null,
-    region: caller?.region ?? null,
-    region_code: caller?.regionCode ?? null,
-    city: caller?.city ?? null,
-    postal_code: caller?.postalCode ?? null,
-    timezone: caller?.timezone ?? null,
-    continent: caller?.continent ?? null,
-    latitude: caller?.latitude ?? null,
-    longitude: caller?.longitude ?? null,
-    client_name: call.client?.name ?? null,
-    client_version: call.client?.version ?? null,
-    session_id: call.sessionId ?? null,
-    request_id: call.requestId ?? null,
+    ...contextColumns(call.context),
+    request_id: call.context?.requestId ?? null,
     transport: server.transport,
     tool_mode: server.toolMode,
     server_version: server.serverVersion,

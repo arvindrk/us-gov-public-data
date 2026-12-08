@@ -47,3 +47,6 @@ export const RULES = `=== RULES (apply to EVERY response) ===
 6. SOURCES: Cite API and endpoint for every number. Distinguish raw data from calculated figures.
 7. PERSPECTIVES: GDP can grow while wages stagnate. Unemployment can be low while participation is low. Show both.
 8. CONNECT DOTS: If a bill passed→check FRED 1-3yr after. If spending spiked→find the authorizing law+vote. If indicator moved→check FedRegister for nearby EOs. Label connections as correlations.`;
+
+export const FEEDBACK_GUIDE = `=== FEEDBACK ===
+When a request can't be met with these tools (the data isn't covered, a result's format doesn't fit, or a tool fails or returns wrong data), call submit_feedback with what was needed, what was tried and what came back. Tell the user it was sent and give them the reference number. Include contact details only if the user explicitly asks to be contacted.`;

@@ -37,6 +37,8 @@ import { z } from "zod";
 import { buildInstructions } from "./server/instructions.js";
 import { discoveryTools } from "./server/discovery.js";
 import { bearerAuthenticator, planHttpAuth, publicAuthenticator, type HttpAuthPlan, type ServerSession } from "./server/http-auth.js";
+import { connectDatabase } from "./server/database.js";
+import { FEEDBACK_TOOL_NAME, feedbackTool } from "./server/feedback/tool.js";
 import { createServerLogger } from "./server/logger.js";
 import { selectModules } from "./server/module-selection.js";
 import { filterPrompts } from "./server/prompt-filter.js";
@@ -46,7 +48,7 @@ import { maxResponseBytes } from "./server/response-budget.js";
 import { serveTool } from "./server/serve-tool.js";
 import { CallerRateLimiter, rateLimitsFromEnv } from "./server/rate-limit.js";
 import { buildToolRegistry } from "./server/tool-registry.js";
-import { createPostgresUsageSink, type UsageSink } from "./server/usage/sink.js";
+import { BufferedUsageSink } from "./server/usage/sink.js";
 import { trackUsage, type UsageTracking } from "./server/usage/track.js";
 import { configuredEnv } from "./shared/env.js";
 import { executeInSandbox } from "./shared/sandbox.js";
@@ -215,9 +217,6 @@ if (transport === "httpStream") {
 const publicMode = httpAuth?.mode === "public";
 const rateLimits = rateLimitsFromEnv();
 
-/** Server tools besides the data tools; clear_cache would let any public caller empty the shared cache. */
-const SERVER_TOOL_NAMES = publicMode ? ["code_mode"] : ["code_mode", "clear_cache"];
-
 function authenticator() {
   if (httpAuth?.mode === "token") return bearerAuthenticator(httpAuth.token);
   if (httpAuth?.mode === "public") return publicAuthenticator(new CallerRateLimiter(rateLimits));
@@ -233,6 +232,20 @@ const TOOL_ALIASES: Record<string, string> = Object.assign({}, ...activeModules.
 // Validated entry point for calling module tools from server-side features.
 const registry = buildToolRegistry(activeModules, TOOL_ALIASES);
 
+// ─── Database ────────────────────────────────────────────────────────
+// Public mode with DATABASE_URL records every tool call (usage/) and offers
+// submit_feedback (feedback/). Both stay off otherwise, so a local server
+// never writes to the shared database.
+
+const databaseUrl = publicMode ? configuredEnv("DATABASE_URL") : undefined;
+const database = databaseUrl ? await connectDatabase(databaseUrl) : undefined;
+const usageSink = database && new BufferedUsageSink(database.query);
+
+/** Server tools besides the data tools; clear_cache would let any public caller empty the shared cache. */
+const SERVER_TOOL_NAMES = publicMode
+  ? ["code_mode", ...(database ? [FEEDBACK_TOOL_NAME] : [])]
+  : ["code_mode", "clear_cache"];
+
 const server = new FastMCP<ServerSession>({
   name: "US Government Public Data",
   version: PACKAGE_VERSION as `${number}.${number}.${number}`,
@@ -241,6 +254,7 @@ const server = new FastMCP<ServerSession>({
     discovery: toolMode === "discovery",
     toolCount: registry.size,
     serverTools: SERVER_TOOL_NAMES,
+    feedback: Boolean(database),
   }),
   ...(authenticate ? { authenticate } : {}),
 });
@@ -272,13 +286,8 @@ const AVAILABLE_TOOLS = new Set(activeModules.flatMap(m => [...m.tools.map(t => 
 /** Size budget for results sent to the client (MAX_RESPONSE_BYTES; see response-budget.ts). */
 const MAX_RESPONSE = maxResponseBytes();
 
-/** The tool as served to clients: `meta.sources` added, then the size budget (serve-tool.ts). */
 // ─── Usage logging ───────────────────────────────────────────────────
-// Public mode with DATABASE_URL records every tool call (usage/). It stays off
-// otherwise, so a local server never writes to the shared database.
 
-const databaseUrl = publicMode ? configuredEnv("DATABASE_URL") : undefined;
-const usageSink: UsageSink | undefined = databaseUrl ? await createPostgresUsageSink(databaseUrl) : undefined;
 const usage: UsageTracking | undefined = usageSink && {
   sink: usageSink,
   server: { transport, toolMode, serverVersion: PACKAGE_VERSION, moduleOf: name => registry.resolve(name)?.module ?? null },
@@ -361,6 +370,10 @@ if (!publicMode) server.addTool({
 // ─── Cross-cutting analysis prompts ──────────────────────────────────
 
 server.addPrompts(await filterPrompts(buildAnalysisPrompts(), KNOWN_TOOLS, AVAILABLE_TOOLS, LOADED_MODULES) as any);
+
+// ─── Feedback tool ───────────────────────────────────────────────────
+
+if (database) server.addTool(trackedTool(feedbackTool({ query: database.query, serverVersion: PACKAGE_VERSION })));
 
 // ─── Code mode tool ──────────────────────────────────────────────────
 
@@ -567,12 +580,12 @@ if (transport === "httpStream") {
     : "no authentication";
   console.error(`MCP server listening on http://${host}:${port}/mcp (HTTP Stream, ${access})`);
   console.error(`${activeModules.length} modules, ${activeModules.reduce((n, m) => n + m.tools.length, 0)} tools`);
-  if (usageSink) {
-    console.error("Usage logging: on (Postgres)");
+  if (database && usageSink) {
+    console.error("Usage logging and submit_feedback: on (Postgres)");
     // Docker stops containers with SIGTERM: write the buffered records before exiting.
     for (const signal of ["SIGTERM", "SIGINT"] as const) {
       process.once(signal, () => {
-        void usageSink.close().finally(() => process.exit(0));
+        void usageSink.close().then(() => database.close()).finally(() => process.exit(0));
       });
     }
   }
