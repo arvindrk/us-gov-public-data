@@ -1,6 +1,10 @@
 # Releasing
 
-Versions are SemVer `X.Y.Z`, starting at `0.0.1`. A release takes two workflows.
+Versions are SemVer `X.Y.Z`, starting at `0.0.1`. A release takes two steps: Prepare Release creates a draft,
+and publishing the draft ships it everywhere.
+
+**Only create releases with Prepare Release.** A release made directly on GitHub's Releases page tags `main`
+without bumping the version, and the publish check then stops it (`Release tag … does not match package.json`).
 
 1. **Prepare Release**: in Actions, select Prepare Release, then Run workflow on `main`, choosing `patch`, `minor`
    or `major` (or an exact version). The workflow:
@@ -15,9 +19,12 @@ Versions are SemVer `X.Y.Z`, starting at `0.0.1`. A release takes two workflows.
    (with provenance) and to GitHub Packages as `@arvindrk/us-gov-public-data`, and lists the
    version in the [MCP Registry](https://registry.modelcontextprotocol.io) as
    `io.github.arvindrk/us-gov-public-data`. The registry login uses GitHub OIDC, so it needs no secret.
+3. **Deploy**: publishing the release also runs [`deploy.yml`](workflows/deploy.yml), which builds the server
+   image and deploys it to the hosted server. See [`deploy/README.md`](../deploy/README.md).
 
-To publish an existing release tag from CI on demand (for example after a failed run), open Actions, select
-Publish, then Run workflow with the tag (e.g. `v0.0.2`).
+To run either again for an existing tag (for example after a failed run), open Actions, select Publish or
+Deploy, then Run workflow with the tag (e.g. `v0.0.4`). A manual run uses the workflow file from the branch
+you start it on, so a fix merged to `main` applies; re-running a failed run uses the tag's own copy.
 
 ## Version rules
 
@@ -28,14 +35,16 @@ Publish, then Run workflow with the tag (e.g. `v0.0.2`).
 
 ## One-time setup (repository owner)
 
-1. **npm credentials**, either or both:
-   - `NPM_TOKEN` repository secret: an npm granular access token with read and write access to the package
-     and 2FA bypass. npm can hold token publishes for approval under Staged Packages on npmjs.com, and plans to
-     end direct publishing with 2FA-bypass tokens in January 2027.
-   - **Trusted publisher** (preferred; no secret): on npmjs.com, open the package's Settings, then Trusted
-     publishing, and add a GitHub Actions publisher: owner `arvindrk`, repository `us-gov-public-data`,
-     workflow `publish.yml`, environment `npm`, with `npm publish` allowed. When it is set, npm uses it instead
-     of the token.
+1. **npm credentials:**
+   - **Trusted publisher** (used for every release; no secret): on npmjs.com, open the package's Settings, then
+     Trusted publishing, and add a GitHub Actions publisher: owner `arvindrk`, repository `us-gov-public-data`,
+     workflow `publish.yml`, environment `npm`, with `npm publish` allowed. A new publisher shows "Pending
+     validation" until its first successful publish, which must happen within a few days.
+   - `NPM_TOKEN` repository secret (optional fallback): an npm granular access token with read and write access
+     and 2FA bypass. npm prefers the trusted publisher when both work. Token publishes can be held for approval
+     under Staged Packages on npmjs.com, and npm plans to end direct publishing with 2FA-bypass tokens in
+     January 2027. Once releases go through the trusted publisher, you can set Publishing access to disallow
+     tokens and delete this secret.
 2. Optional:
    - add required reviewers to the `npm` environment (Settings, then Environments)
    - enable immutable releases, so that published tags and assets can't change
@@ -51,7 +60,11 @@ https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.arvindrk/
 - **`EOTP`**: `NPM_TOKEN` does not bypass 2FA. Create a granular token with the bypass option.
 - **Re-running a failed publish** uses the workflow file from the release tag's commit.
 - **"Version … already exists"**: see [version rules](#version-rules).
+- **Two drafts after running Prepare Release twice**: both tags hold the same code. Publish the one `main`'s
+  `package.json` matches, delete the other draft and its tag, or revert its `release: vX` commit on `main`.
 - **MCP Registry "Package validation failed"**: the registry reads `mcpName` from the published npm package. It
-  must equal the `name` in `server.json`; the publish job retries in case npm hasn't served the new version yet.
+  must equal the `name` in `server.json`.
+- **MCP Registry "version … was not found"**: npm hadn't started serving the new version yet. The publish job
+  retries for a few minutes; if it still fails, re-run its failed jobs once npm shows the version.
 - **MCP Registry "invalid audience"**: `mcp-publisher` is too old for the registry. Update the version and
   checksum in [`scripts/install-mcp-publisher.sh`](../scripts/install-mcp-publisher.sh).

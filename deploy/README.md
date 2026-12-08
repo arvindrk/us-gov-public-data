@@ -68,6 +68,12 @@ environment:
     "token.actions.githubusercontent.com:sub": "repo:<owner>/<repo>:environment:production" } } }] }
 ```
 
+The `sub` value must match what GitHub sends for your repository, which comes in two formats. Check yours with
+`gh api repos/<owner>/<repo>/actions/oidc/customization/sub`: when it reports `"use_immutable_subject": true`,
+use its `sub_claim_prefix` instead, for example
+`repo:<owner>@<owner-id>/<repo>@<repo-id>:environment:production`. A mismatch fails the deploy with
+"Not authorized to perform sts:AssumeRoleWithWebIdentity".
+
 Its permissions: run shell commands on the one host, and read the result.
 
 ```json

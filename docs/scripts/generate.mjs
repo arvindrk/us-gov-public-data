@@ -315,6 +315,9 @@ hero:
       text: Get Started
       link: /guide/getting-started
     - theme: alt
+      text: Connect to the Hosted Server
+      link: /guide/getting-started#hosted-server
+    - theme: alt
       text: View Examples
       link: /guide/sdk-usage
     - theme: alt
