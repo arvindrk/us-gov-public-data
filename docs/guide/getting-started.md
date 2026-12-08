@@ -109,11 +109,13 @@ that terminates TLS and forwards to the server.
 ```bash
 docker build -t us-gov-public-data .
 TOKEN=$(openssl rand -hex 32) && echo "$TOKEN"
-docker run -d -p 8080:8080 -e MCP_AUTH_TOKEN="$TOKEN" -e FRED_API_KEY=your_key us-gov-public-data
+docker run -d -p 8080:8080 -e MCP_AUTH_TOKEN="$TOKEN" -e FRED_API_KEY=your_key \
+  -v us-gov-cache:/home/node/.cache us-gov-public-data
 ```
 
 The image serves HTTP Stream on `0.0.0.0:8080`, so it needs `MCP_AUTH_TOKEN`. It runs as the unprivileged
-`node` user and has a `HEALTHCHECK` on `/health`.
+`node` user and has a `HEALTHCHECK` on `/health`. The named volume keeps the response cache when the container
+is replaced (a redeploy or an image upgrade); without it, the cache starts empty each time.
 
 ### Selective Module Loading
 

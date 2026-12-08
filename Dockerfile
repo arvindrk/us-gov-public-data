@@ -15,8 +15,10 @@ COPY --from=build /app/dist/ dist/
 ENV MCP_TRANSPORT=httpStream \
     MCP_HOST=0.0.0.0 \
     MCP_PORT=8080
-# The base image's unprivileged "node" user (numeric, so runAsNonRoot checks can verify it);
-# the response cache goes to /home/node/.cache.
+# The response cache lives in /home/node/.cache. Creating it here, owned by "node", makes a volume
+# mounted there (-v us-gov-cache:/home/node/.cache) writable, so the cache survives redeploys.
+RUN mkdir -p /home/node/.cache && chown node:node /home/node/.cache
+# The base image's unprivileged "node" user (numeric, so runAsNonRoot checks can verify it).
 USER 1000:1000
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=5s --start-period=15s --retries=3 \
