@@ -3,7 +3,8 @@
  *
  * Listing ~350 tools with full JSON schemas costs a client tens of thousands
  * of tokens before the first question. In discovery mode the server lists
- * only find_tools, call_tool, code_mode and clear_cache. The model searches
+ * only find_tools, call_tool and the server tools (code_mode, plus clear_cache
+ * outside public mode). The model searches
  * with find_tools, which returns names, descriptions and input schemas, and
  * runs a tool with call_tool. Calls go through the tool registry, so
  * arguments get the same validation and defaults as a direct call.

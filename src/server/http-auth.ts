@@ -7,6 +7,9 @@
  * - With MCP_AUTH_TOKEN set, every MCP request must carry
  *   `Authorization: Bearer <token>`. That covers /mcp (POST, GET, DELETE)
  *   and the legacy /sse stream; /health and /ping stay open for probes.
+ * - With MCP_PUBLIC=1, the server is open to anyone, behind a Cloudflare
+ *   Tunnel: callers are anonymous, identified by IP, and rate limited
+ *   (see caller.ts and rate-limit.ts).
  * - Without a token, the server listens only on loopback addresses.
  *   Binding anything else (MCP_HOST=0.0.0.0, a LAN address, …) is refused
  *   unless MCP_ALLOW_INSECURE_HTTP=1 says a proxy in front of it handles
@@ -17,10 +20,13 @@
 
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage } from "node:http";
+import { callerFromRequest, type Caller } from "./caller.js";
+import type { CallerRateLimiter } from "./rate-limit.js";
 
 export const MIN_TOKEN_LENGTH = 16;
 
 export type HttpAuthPlan =
+  | { mode: "public" }
   | { mode: "token"; token: string }
   | { mode: "none"; reason: "loopback" | "insecure-override" };
 
@@ -36,6 +42,10 @@ export function isLoopbackHost(host: string): boolean {
  */
 export function planHttpAuth(host: string, env: NodeJS.ProcessEnv = process.env): HttpAuthPlan {
   const token = env.MCP_AUTH_TOKEN?.trim();
+  if (env.MCP_PUBLIC === "1") {
+    if (token) throw new Error("MCP_PUBLIC=1 serves anonymous callers, so MCP_AUTH_TOKEN would not be checked. Unset one of them.");
+    return { mode: "public" };
+  }
   if (token) {
     if (token.length < MIN_TOKEN_LENGTH) {
       throw new Error(
@@ -64,7 +74,7 @@ const digest = (s: string) => createHash("sha256").update(s).digest();
  */
 export function bearerAuthenticator(token: string) {
   const expected = digest(token);
-  return async (req: IncomingMessage | undefined): Promise<{ authenticated: true }> => {
+  return async (req: IncomingMessage | undefined): Promise<ServerSession> => {
     const header = req?.headers.authorization;
     const value = Array.isArray(header) ? header[0] : header;
     const match = value ? /^Bearer\s+(\S+)\s*$/i.exec(value) : null;
@@ -75,5 +85,38 @@ export function bearerAuthenticator(token: string) {
       statusText: "Unauthorized",
       headers: { "Content-Type": "application/json", "WWW-Authenticate": 'Bearer realm="us-gov-public-data"' },
     });
+  };
+}
+
+/**
+ * What `authenticate` resolves to for an HTTP request; tools read it as
+ * `context.session`. Public mode adds the caller.
+ */
+export type ServerSession = {
+  authenticated: true;
+  caller?: Caller;
+};
+
+/**
+ * FastMCP `authenticate` hook for public mode. Every request is accepted and
+ * attributed to its caller unless the caller is over its rate limit, which is
+ * answered with a 429 and Retry-After.
+ */
+export function publicAuthenticator(limiter: CallerRateLimiter) {
+  return async (req: IncomingMessage | undefined): Promise<ServerSession> => {
+    const caller = callerFromRequest(req ?? { headers: {} }, true);
+    const decision = limiter.check(caller.ip ?? "unknown");
+    if (decision.allowed) return { authenticated: true, caller };
+    throw new Response(
+      JSON.stringify({
+        error: "rate_limited",
+        message: `Too many requests (per-${decision.limit} limit). Retry in ${decision.retryAfterSeconds}s.`,
+      }),
+      {
+        status: 429,
+        statusText: "Too Many Requests",
+        headers: { "Content-Type": "application/json", "Retry-After": String(decision.retryAfterSeconds) },
+      },
+    );
   };
 }

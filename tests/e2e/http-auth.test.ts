@@ -139,3 +139,36 @@ describe("HTTP transport without a token", () => {
     expect(res.stderr).toMatch(/at least 16 characters/);
   }, 30_000);
 });
+
+describe("HTTP transport in public mode", () => {
+  let base: string;
+
+  it("starts open, reporting the per-caller limits", async () => {
+    const srv = await startHttp({ MCP_PUBLIC: "1", MCP_RATE_LIMIT_PER_MINUTE: "6" });
+    base = srv.base;
+    expect(srv.stderr()).toContain("public, 6/min");
+  }, 30_000);
+
+  it("serves anonymous clients without clear_cache", async () => {
+    const client = await connectClient(base);
+    try {
+      const names = (await client.listTools()).tools.map(t => t.name);
+      expect(names).toContain("fred_series_data");
+      expect(names).toContain("code_mode");
+      expect(names).not.toContain("clear_cache");
+    } finally {
+      await client.close();
+    }
+  }, 30_000);
+
+  it("answers 429 with Retry-After once a caller is over its limit", async () => {
+    let res: Response | undefined;
+    for (let i = 0; i < 10; i++) {
+      res = await fetch(`${base}/mcp`, initialize());
+      await res.body?.cancel();
+      if (res.status === 429) break;
+    }
+    expect(res?.status).toBe(429);
+    expect(Number(res?.headers.get("retry-after"))).toBeGreaterThan(0);
+  }, 30_000);
+});
