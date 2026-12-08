@@ -129,6 +129,7 @@ for (const cat of CATEGORY_ORDER) {
 
 const toolsPage = `---
 # Auto-generated — do not edit. Run: npm run docs:generate
+description: "All ${totalTools} MCP tools and ${totalPrompts} prompts across ${modules.length} U.S. government data APIs, with parameters, grouped by agency."
 ---
 
 # All Tools
@@ -162,6 +163,7 @@ for (const cat of CATEGORY_ORDER) {
 
 const dataSourcesPage = `---
 # Auto-generated — do not edit. Run: npm run docs:generate
+description: "The ${modules.length} U.S. government and international data APIs behind the MCP server and SDK, grouped by category, with authentication and coverage."
 ---
 
 # Data Sources
@@ -239,6 +241,7 @@ const keyRows = Object.values(keyGroups).map(k =>
 
 const apiKeysPage = `---
 # Auto-generated — do not edit. Run: npm run docs:generate
+description: "Which U.S. government APIs need keys, where to get them free, and how to set them. ${noKeyApis.length} APIs work with no key at all."
 ---
 
 # API Keys
@@ -300,6 +303,9 @@ console.log(`api-keys.md: ${Object.keys(keyGroups).length} keys, ${noKeyApis.len
 
 const homePage = `---
 layout: home
+title: US Government Public Data MCP Server and TypeScript SDK
+titleTemplate: false
+description: "Open-source MCP server and TypeScript SDK for ${modules.length} U.S. government data APIs: ${totalTools} tools for Treasury, FRED, BLS, Census, Congress, FEC, SEC, FDA, CDC and more."
 hero:
   name: US Government Public Data
   text: MCP Server + TypeScript SDK

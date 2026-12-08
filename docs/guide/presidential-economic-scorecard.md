@@ -1,5 +1,6 @@
 ---
 title: "Presidential Economic Scorecard"
+description: "Presidential economic scorecard from Clinton to Trump II, with identical metrics side by side from FRED, Treasury, Federal Register and Congress data."
 ---
 
 # Presidential Economic Scorecard: Clinton Through Trump II

@@ -1,5 +1,6 @@
 ---
 title: "Worst Case Negative Impact"
+description: "Case study built from live government APIs: tracing PAC money to committee votes and measurable public cost, one case per party, using Congress, FEC, FDIC and FRED data."
 ---
 
 # Worst Case Conflict of Interest: One From Each Party

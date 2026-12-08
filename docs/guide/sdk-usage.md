@@ -1,3 +1,7 @@
+---
+description: "Use the us-gov-public-data TypeScript SDK to query FRED, Treasury, Congress, FEC, CDC, ClinicalTrials.gov, USAspending and more as typed clients, without an MCP server."
+---
+
 # SDK Usage
 
 Use the SDK directly in your TypeScript/JavaScript code without running the MCP server.

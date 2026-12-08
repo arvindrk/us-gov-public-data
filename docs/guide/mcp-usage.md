@@ -1,3 +1,7 @@
+---
+description: "Example prompts for the US Government Public Data MCP server: ask AI assistants about the economy, spending, Congress, health and energy using live U.S. government data."
+---
+
 # MCP Usage
 
 With the MCP server running, you can ask AI assistants natural language questions. The server provides ~16K tokens of instructions that teach the LLM how to route questions to the right tools across 40+ APIs.

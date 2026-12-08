@@ -1,3 +1,7 @@
+---
+description: "Install the US Government Public Data MCP server or TypeScript SDK, connect Claude Desktop, VS Code or Cursor, and configure free API keys for 40+ federal data APIs."
+---
+
 # Getting Started
 
 ## Features

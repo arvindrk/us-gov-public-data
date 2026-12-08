@@ -2,15 +2,21 @@ import { defineConfig } from "vitepress";
 import { withMermaid } from "vitepress-plugin-mermaid";
 import typedocSidebar from "../api/typedoc-sidebar.json";
 import { toolsSidebar, dsSidebar } from "../generated-sidebar.json";
+import { buildEnd, jsonLd, SITE_DESCRIPTION, SITE_NAME, SITE_URL, transformPageData } from "./seo";
 
 export default withMermaid(defineConfig({
-  title: "US Government Public Data MCP",
-  description:
-    "MCP server + TypeScript SDK for 40+ U.S. government APIs",
+  title: SITE_NAME,
+  description: SITE_DESCRIPTION,
+  lang: "en-US",
   base: "/",
   lastUpdated: true,
+  sitemap: { hostname: SITE_URL },
+  transformPageData,
+  buildEnd,
 
   head: [
+    ["link", { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" }],
+    ["script", { type: "application/ld+json" }, jsonLd],
     [
       "meta",
       {

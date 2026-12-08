@@ -1,3 +1,7 @@
+---
+description: "How the US Government Public Data MCP server and SDK work: module layout, shared HTTP client, caching, rate limiting, response shaping, transports and discovery mode."
+---
+
 # Architecture
 
 ## How the Server Works

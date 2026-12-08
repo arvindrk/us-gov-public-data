@@ -1,5 +1,6 @@
 ---
 title: "How to Fix the Deficit"
+description: "The best Democratic and best Republican deficit reduction plans compared and graded on realism using Treasury, FRED, USAspending, World Bank, BLS and Congress data."
 ---
 
 # How to Fix the Deficit: The Best Democratic Plan vs. The Best Republican Plan

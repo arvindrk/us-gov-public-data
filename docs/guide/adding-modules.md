@@ -1,3 +1,7 @@
+---
+description: "Add a new U.S. government API to the MCP server and SDK: create the module folder, typed SDK client, tool definitions and metadata, then test and document it."
+---
+
 # Adding New Modules
 
 This guide shows how to add a new government data API to the server.
