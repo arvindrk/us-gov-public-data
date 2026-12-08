@@ -144,9 +144,9 @@ describe("HTTP transport in public mode", () => {
   let base: string;
 
   it("starts open, reporting the per-caller limits", async () => {
-    const srv = await startHttp({ MCP_PUBLIC: "1", MCP_RATE_LIMIT_PER_MINUTE: "6" });
+    const srv = await startHttp({ MCP_PUBLIC: "1", MCP_RATE_LIMIT_PER_MINUTE: "8", FRED_API_KEY: "e2e-placeholder-fred-key" });
     base = srv.base;
-    expect(srv.stderr()).toContain("public, 6/min");
+    expect(srv.stderr()).toContain("public, 8/min");
   }, 30_000);
 
   it("serves anonymous clients without clear_cache", async () => {
@@ -161,6 +161,18 @@ describe("HTTP transport in public mode", () => {
     }
   }, 30_000);
 
+  it("doesn't reveal which API keys the server holds", async () => {
+    const client = await connectClient(base);
+    try {
+      const { contents } = await client.readResource({ uri: "govdata://reference" });
+      const text = String((contents[0] as { text?: string } | undefined)?.text);
+      expect(text).toContain("FRED");
+      expect(text).not.toMatch(/API keys configured|Configured API Keys|Missing API Keys|Key configured|Key missing|FRED_API_KEY/);
+    } finally {
+      await client.close();
+    }
+  }, 30_000);
+
   it("answers 429 with Retry-After once a caller is over its limit", async () => {
     let res: Response | undefined;
     for (let i = 0; i < 10; i++) {
@@ -170,5 +182,14 @@ describe("HTTP transport in public mode", () => {
     }
     expect(res?.status).toBe(429);
     expect(Number(res?.headers.get("retry-after"))).toBeGreaterThan(0);
+  }, 30_000);
+});
+
+describe("HTTP transport in public mode without a module's key", () => {
+  it("doesn't offer the module, so its errors can't name the missing key", async () => {
+    // FRED is the only module selected, so nothing is left to serve.
+    const res = await runCli(["--transport", "httpStream", "--port", "1", "--modules", "fred"], { env: { MCP_PUBLIC: "1" } });
+    expect(res.code).toBe(1);
+    expect(res.stderr).toMatch(/No modules left to load/);
   }, 30_000);
 });

@@ -46,8 +46,8 @@ export interface SandboxResult {
 
 // ─── Configuration ───────────────────────────────────────────────────
 
-/** Max script execution time in milliseconds. */
-const TIMEOUT_MS = 10_000;
+/** Default max script execution time in milliseconds. */
+export const DEFAULT_TIMEOUT_MS = 10_000;
 
 /** Max DATA size we'll inject into the sandbox (10MB). */
 const MAX_DATA_BYTES = 10 * 1024 * 1024;
@@ -104,7 +104,11 @@ const CONSOLE_BOOTSTRAP = `(function () {
  * @param script - JavaScript code to execute
  * @returns SandboxResult with stdout and size metrics
  */
-export async function executeInSandbox(data: string, script: string): Promise<SandboxResult> {
+export async function executeInSandbox(
+  data: string,
+  script: string,
+  { timeoutMs = DEFAULT_TIMEOUT_MS }: { timeoutMs?: number } = {},
+): Promise<SandboxResult> {
   const beforeBytes = Buffer.byteLength(data, "utf-8");
 
   // Guard against huge payloads
@@ -122,7 +126,7 @@ export async function executeInSandbox(data: string, script: string): Promise<Sa
   const runtime = qjs.newRuntime();
 
   // Interrupt on timeout, or as soon as the output budget is exhausted.
-  const deadline = Date.now() + TIMEOUT_MS;
+  const deadline = Date.now() + timeoutMs;
   let outputLimitExceeded = false;
   runtime.setInterruptHandler(() => outputLimitExceeded || Date.now() > deadline);
 

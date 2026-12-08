@@ -35,6 +35,14 @@
 - [ ] `npm run test` passes
 - [ ] `npm run typecheck` and `npm run lint` pass
 
+## Public Repo Hygiene
+
+This repository and its Actions logs are public. Keep them free of anything about a specific deployment.
+
+- [ ] No secrets, hostnames, IPs, regions, account or resource IDs (instances, roles, ARNs, parameter paths)
+- [ ] No hosting vendors, database state or credential counts of a running instance in code, docs, PR text or workflow output
+- [ ] Deployment identifiers come from GitHub secrets (masked in logs), not variables or files
+
 ## Additional Notes
 
 <!-- Anything else reviewers should know: rate limits, auth quirks, data format oddities, etc. -->

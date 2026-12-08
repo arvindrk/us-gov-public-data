@@ -100,7 +100,9 @@ function parseArgs() {
   const selection = {
     modules: get("--modules") ?? process.env.MODULES,
     domains: get("--domains") ?? process.env.DOMAINS,
-    hideUnconfigured: args.includes("--hide-unconfigured") || process.env.HIDE_UNCONFIGURED === "1",
+    // A public server doesn't offer modules it holds no key for: their errors would say which keys are missing.
+    hideUnconfigured: args.includes("--hide-unconfigured") || process.env.HIDE_UNCONFIGURED === "1"
+      || (transport === "httpStream" && process.env.MCP_PUBLIC === "1"),
   };
   const listModules = args.includes("--list-modules") || args.includes("--list");
   const toolMode = get("--tool-mode") ?? process.env.TOOL_MODE ?? "full";
@@ -377,6 +379,11 @@ if (database) server.addTool(trackedTool(feedbackTool({ query: database.query, s
 
 // ─── Code mode tool ──────────────────────────────────────────────────
 
+// Scripts run on the server's main thread, so on a public server each one is
+// kept short and each caller gets fewer of them than of plain tool calls.
+const CODE_MODE_PUBLIC_TIMEOUT_MS = 2_000;
+const codeModeLimiter = publicMode ? new CallerRateLimiter({ perMinute: 10, perDay: 300 }) : undefined;
+
 server.addTool(trackedTool({
   name: "code_mode",
   description:
@@ -412,7 +419,11 @@ server.addTool(trackedTool({
       "Only console.log output is returned — keep it concise."
     ),
   }),
-  execute: async ({ tool: toolName, tool_args: toolArgs, code }, { reportProgress }) => {
+  execute: async ({ tool: toolName, tool_args: toolArgs, code }, { reportProgress, session }) => {
+    const decision = codeModeLimiter?.check(session?.caller?.ip ?? "unknown");
+    if (decision && !decision.allowed) {
+      throw new UserError(`code_mode limit reached. Try again in ${decision.retryAfterSeconds}s, or call the tool directly.`);
+    }
     await reportProgress({ progress: 0, total: 2 });
 
     // Call the underlying tool with the same schema validation (defaults,
@@ -438,7 +449,7 @@ server.addTool(trackedTool({
 
     // Execute script in sandbox
     const { stdout, beforeBytes, afterBytes, reductionPct, error, outputLimitExceeded } =
-      await executeInSandbox(rawResult, code);
+      await executeInSandbox(rawResult, code, publicMode ? { timeoutMs: CODE_MODE_PUBLIC_TIMEOUT_MS } : {});
 
     await reportProgress({ progress: 2, total: 2 });
 
@@ -490,18 +501,23 @@ server.addResource({
     const missingRequired = Object.keys(keyGroups).filter(k => !process.env[k] && keyGroups[k].required);
     const missingOptional = Object.keys(keyGroups).filter(k => !process.env[k] && !keyGroups[k].required);
 
+    // A public server doesn't say which keys it holds or why a module failed:
+    // callers only need what is served, and the rest maps its credentials.
+    const showKeyStatus = !publicMode;
+
     let md = `# US Government Public Data — API Reference\n\n`;
-    md += `**${activeModules.length} APIs loaded** · ${noKey.length} work without a key · ${configuredKeys.length}/${Object.keys(keyGroups).length} API keys configured\n\n`;
+    md += `**${activeModules.length} APIs loaded** · ${noKey.length} work without a key`;
+    md += showKeyStatus ? ` · ${configuredKeys.length}/${Object.keys(keyGroups).length} API keys configured\n\n` : `\n\n`;
 
     if (FAILED_MODULES.length) {
       md += `## Modules That Failed to Load\n\n`;
       md += `These modules are unavailable in this session because of an internal error:\n\n`;
-      for (const f of FAILED_MODULES) md += `- **${f.name}** — ${f.error}\n`;
+      for (const f of FAILED_MODULES) md += showKeyStatus ? `- **${f.name}** — ${f.error}\n` : `- **${f.name}**\n`;
       md += `\n`;
     }
 
     // Status section
-    if (missingRequired.length) {
+    if (showKeyStatus && missingRequired.length) {
       md += `## Missing API Keys\n\n`;
       md += `These APIs are loaded but will fail without keys (APIs marked optional still work, at lower rate limits):\n\n`;
       md += `| Key | APIs Affected | Get Key |\n|---|---|---|\n`;
@@ -512,7 +528,7 @@ server.addResource({
       md += `\n`;
     }
 
-    if (missingOptional.length) {
+    if (showKeyStatus && missingOptional.length) {
       md += `## Optional API Keys Not Set\n\n`;
       md += `These APIs work without a key; setting it raises rate limits:\n\n`;
       for (const k of missingOptional) {
@@ -521,7 +537,7 @@ server.addResource({
       md += `\n`;
     }
 
-    if (configuredKeys.length) {
+    if (showKeyStatus && configuredKeys.length) {
       md += `## Configured API Keys\n\n`;
       for (const k of configuredKeys) {
         md += `- \`${k}\` → ${keyGroups[k].apis.join(", ")}\n`;
@@ -542,7 +558,7 @@ server.addResource({
         : configured ? "Key configured"
         : m.auth.optional ? "Optional key not set (works at lower rate limits)"
         : "Key missing";
-      md += `### ${m.displayName} — ${status}\n\n`;
+      md += showKeyStatus ? `### ${m.displayName} — ${status}\n\n` : `### ${m.displayName}\n\n`;
       md += `${m.tools.length} tools: ${m.tools.map(t => `\`${t.name}\``).join(", ")}\n\n`;
       if (m.workflow) md += `**Workflow:** ${m.workflow}\n\n`;
     }
