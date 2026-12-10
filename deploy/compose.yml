@@ -1,5 +1,6 @@
 # The public server and the Cloudflare Tunnel in front of it. start.sh runs
-# this; it supplies IMAGE, ENV_FILE (the app's settings) and TUNNEL_TOKEN.
+# this; it supplies IMAGE, ENV_FILE (the app's settings), TUNNEL_TOKEN and
+# AWS_REGION.
 #
 # The app publishes no ports: cloudflared reaches it on this network as
 # http://app:8080, and nothing else can, which is what lets public mode trust
@@ -7,11 +8,18 @@
 
 name: us-gov-public-data
 
+# Container output goes to CloudWatch Logs, to the us-gov-public-data log
+# group (kept forever, see README.md), one stream per container. The app
+# writes its logs synchronously, so delivery is non-blocking: a slow CloudWatch
+# must not stall it. Up to 4 MB waits in memory; lines beyond that are dropped.
 x-logging: &logging
-  driver: json-file
+  driver: awslogs
   options:
-    max-size: "10m"
-    max-file: "3"
+    awslogs-region: ${AWS_REGION:?AWS_REGION is required}
+    awslogs-group: us-gov-public-data
+    tag: "{{.Name}}/{{.ID}}"
+    mode: non-blocking
+    max-buffer-size: 4m
 
 services:
   app:

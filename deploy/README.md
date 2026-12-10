@@ -8,7 +8,8 @@ repository.
 MCP client → Cloudflare → Tunnel → host: cloudflared ─▶ app (no published ports)
                                          │               ├─ cache: Docker volume
                                          │               ├─ usage + feedback → Postgres
-                                         │               └─ upstream responses → object storage
+                                         │               ├─ upstream responses → object storage
+                                         │               └─ logs → CloudWatch Logs
 merge to main → CI passes → Actions: build image → GHCR
                           AWS sign-in (OIDC) → Systems Manager → host runs start.sh
 ```
@@ -27,15 +28,27 @@ merge to main → CI passes → Actions: build image → GHCR
 
 An ARM64 Linux host (the image is built for `linux/arm64`) with Docker, the AWS CLI and the Systems Manager
 agent, and **no inbound ports open**. On AWS, an EC2 instance with an instance profile that allows
-`AmazonSSMManagedInstanceCore` and reading your parameters:
+`AmazonSSMManagedInstanceCore`, reading your parameters and writing the containers' logs:
 
 ```json
 { "Version": "2012-10-17", "Statement": [
   { "Effect": "Allow", "Action": ["ssm:GetParametersByPath", "ssm:GetParameters"],
     "Resource": "arn:aws:ssm:<region>:<account-id>:parameter/<parameter-path>/*" },
   { "Effect": "Allow", "Action": "kms:Decrypt", "Resource": "*",
-    "Condition": { "StringEquals": { "kms:ViaService": "ssm.<region>.amazonaws.com" } } } ] }
+    "Condition": { "StringEquals": { "kms:ViaService": "ssm.<region>.amazonaws.com" } } },
+  { "Effect": "Allow", "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
+    "Resource": "arn:aws:logs:<region>:<account-id>:log-group:us-gov-public-data:*" } ] }
 ```
+
+Then create the log group the containers write to. A new log group keeps its logs forever; set a retention
+policy on it only if you want them deleted.
+
+```sh
+aws logs create-log-group --region <region> --log-group-name us-gov-public-data
+```
+
+Do both before the first deploy that uses this `compose.yml`: without them the database migration container
+can't start, so the deploy stops and the running server is left as it was.
 
 ### 2. Settings in Parameter Store
 
@@ -133,3 +146,7 @@ stays in Systems Manager's command history.
 On the host, `start.sh` pulls the image, runs `scripts/db-migrate.mjs` from it, starts both containers, waits
 until the app's health check passes, and removes unused images. The response cache lives in the `cache`
 volume, so it survives redeploys.
+
+Both containers' output is in the `us-gov-public-data` log group, one stream per container
+(`<container name>/<container id>`, so each deploy starts new streams). `docker logs` still works on the host
+from Docker's local copy.
