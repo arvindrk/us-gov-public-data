@@ -362,7 +362,7 @@ export async function getParameterValuesFiltered(
 
 /** Get national GDP data from NIPA tables. */
 export async function getNationalGdp(opts: {
-  /** NIPA table (default: "T10101"). See nipaTables in types.ts. */
+  /** NIPA table (default: "T10101"). See nipaTables. */
   tableName?: string;
   /** A=annual, Q=quarterly, M=monthly. Multiple: "A,Q". */
   frequency?: string;
@@ -392,7 +392,7 @@ export async function getNationalGdp(opts: {
 
 /** Get GDP by state from BEA Regional dataset. */
 export async function getGdpByState(opts: {
-  /** Regional table (default: "SAGDP1"). See regionalTables in types.ts. */
+  /** Regional table (default: "SAGDP1"). See regionalTables. */
   tableName?: string;
   /** "STATE", "COUNTY", "MSA", state abbreviation ("NY"), or 5-digit FIPS ("06000"). */
   geoFips?: string;
@@ -442,7 +442,7 @@ export async function getGdpByState(opts: {
 
 /** Get personal income data by state from BEA Regional dataset. */
 export async function getPersonalIncome(opts: {
-  /** Income table (default: "SAINC1"). See regionalTables in types.ts. */
+  /** Income table (default: "SAINC1"). See regionalTables. */
   tableName?: string;
   /** "STATE", "COUNTY", "MSA", state abbreviation, or 5-digit FIPS. */
   geoFips?: string;
@@ -476,7 +476,7 @@ export async function getPersonalIncome(opts: {
 
 /** Get GDP contribution by industry from BEA GDPbyIndustry dataset. */
 export async function getGdpByIndustry(opts: {
-  /** Table ID ("1", "5", "25") or "ALL". See gdpIndustryTables in types.ts. */
+  /** Table ID ("1", "5", "25") or "ALL". See gdpIndustryTables. */
   tableId?: string;
   /** A=annual or Q=quarterly (not all tables support quarterly). */
   frequency?: string;

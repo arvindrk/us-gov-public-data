@@ -21,4 +21,3 @@ export const prompts: InputPrompt<any, any>[] = [
   },
 ];
 
-export { clearCache } from "./sdk.js";
