@@ -2,13 +2,14 @@
  * OpenTelemetry for the hosted server, off unless OTEL_EXPORTER_OTLP_ENDPOINT
  * is set (nothing below loads otherwise), so turning it on is configuration
  * only. The standard OTEL_* variables configure the rest: protocol, sampling,
- * which signals are exported (OTEL_METRICS_EXPORTER=none for a traces-only
- * backend such as Jaeger).
+ * which signals are exported (OTEL_METRICS_EXPORTER=none and
+ * OTEL_LOGS_EXPORTER=none for a traces-only backend such as Jaeger).
  *
  * - Spans: inbound HTTP, outbound fetch (undici), Postgres, and the server's
  *   own (src/shared/tracing.ts). Docker's health checks are not traced.
  * - Metrics: HTTP durations and the Node runtime (event-loop delay, GC, heap).
- * - Logs stay on stderr; each pino line gains trace_id and span_id.
+ * - Logs: pino lines are exported too, and still written to stderr (the
+ *   complete record, kept by the host's log driver), with trace_id and span_id.
  * - No trace context crosses the boundary by default: callers are anonymous
  *   and upstream APIs are third parties (OTEL_PROPAGATORS enables it).
  * - Outbound URLs keep their query parameter names but not their values,
@@ -48,8 +49,6 @@ if (process.env.OTEL_EXPORTER_OTLP_ENDPOINT) {
       ...(commit ? { "vcs.ref.head.revision": commit } : {}),
     },
     ...(process.env.OTEL_PROPAGATORS ? {} : { propagators: [] }),
-    // Logs are shipped from stderr; only their correlation with traces is wanted here.
-    logRecordProcessors: [],
     instrumentations: [
       new HttpInstrumentation({
         // Upstream requests use fetch (undici below); this covers the server side.
@@ -64,7 +63,7 @@ if (process.env.OTEL_EXPORTER_OTLP_ENDPOINT) {
         },
       }),
       new PgInstrumentation(),
-      new PinoInstrumentation({ disableLogSending: true }),
+      new PinoInstrumentation(),
       new RuntimeNodeInstrumentation(),
     ],
   });

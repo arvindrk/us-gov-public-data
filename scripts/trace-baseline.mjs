@@ -53,6 +53,7 @@ const server = spawn(process.execPath, ["--import", "./hosted/dist/index.js", "d
     OTEL_SERVICE_NAME: SERVICE,
     // Jaeger takes traces only.
     OTEL_METRICS_EXPORTER: "none",
+    OTEL_LOGS_EXPORTER: "none",
     OTEL_BSP_SCHEDULE_DELAY: "200",
   },
   stdio: ["ignore", "ignore", "inherit"],
