@@ -1,7 +1,7 @@
 /**
- * Keeps every upstream response body in S3-compatible object storage (Neon's,
- * in the public deployment), so the data behind a tool call can be found from
- * its usage row: tool_calls.sources[].responseKey.
+ * Response logging: keeps every upstream response body in object storage
+ * (object-storage.ts; S3 in the public deployment), so the data behind a tool
+ * call can be found from its usage row: tool_calls.sources[].responseKey.
  *
  * Nothing here runs on a tool call's path. The client only queues the body;
  * redaction, gzip and the upload start on a later turn of the event loop. The
@@ -13,15 +13,13 @@
 import { randomUUID } from "node:crypto";
 import { promisify } from "node:util";
 import { gzip as gzipCallback } from "node:zlib";
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { log } from "../../dist/server/logger.js";
 import { configuredEnv } from "../../dist/shared/env.js";
 import { setResponseSink, type ResponseSink, type UpstreamResponse } from "../../dist/shared/response-sink.js";
+import type { ObjectStorage } from "./object-storage.js";
+import { S3ObjectStorage, readS3Settings } from "./s3-object-storage.js";
 
 const gzip = promisify(gzipCallback);
-
-/** Stores one gzipped body under `key`. */
-export type PutObject = (key: string, body: Buffer, contentType: string | null) => Promise<void>;
 
 export interface UploaderOptions {
   /** Most body bytes queued or uploading at once. */
@@ -61,7 +59,7 @@ export class ResponseUploader implements ResponseSink {
   private onIdle: (() => void) | undefined;
 
   constructor(
-    private readonly put: PutObject,
+    private readonly storage: ObjectStorage,
     options: Partial<UploaderOptions> = {},
   ) {
     this.options = { ...DEFAULT_UPLOADER_OPTIONS, ...options };
@@ -120,54 +118,29 @@ export class ResponseUploader implements ResponseSink {
 
   private async upload({ key, response }: Upload): Promise<void> {
     try {
-      await this.put(key, await gzip(response.body()), response.contentType);
+      await this.storage.put(key, await gzip(response.body()), {
+        contentEncoding: "gzip",
+        ...(response.contentType ? { contentType: response.contentType } : {}),
+      });
     } catch (error) {
       this.options.log(`responses: storing ${key} (${response.url}) failed: ${(error as Error).message}`);
     }
   }
 }
 
-/** Stores bodies in `bucket`, gzip-encoded, with the upstream Content-Type. */
-export function s3PutObject(client: S3Client, bucket: string): PutObject {
-  return async (key, body, contentType) => {
-    await client.send(new PutObjectCommand({
-      Bucket: bucket,
-      Key: key,
-      Body: body,
-      ContentEncoding: "gzip",
-      ...(contentType ? { ContentType: contentType } : {}),
-    }));
-  };
-}
-
-/** Settings read from the environment, named as Neon's storage connection settings are. */
-const STORAGE_SETTINGS = ["AWS_ENDPOINT_URL_S3", "AWS_REGION", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"] as const;
-
 /**
  * Registers the uploader with the client when this is a public server with a
- * bucket and storage credentials configured. Credentials are passed
- * explicitly, so the S3 client never falls back to the host's own AWS role.
+ * bucket and S3 connection settings configured.
  */
 export function startResponseLog(env: NodeJS.ProcessEnv = process.env): ResponseUploader | undefined {
   const bucket = configuredEnv("UPSTREAM_RESPONSES_BUCKET", env);
   if (env.MCP_PUBLIC !== "1" || !bucket) return undefined;
-  const [endpoint, region, accessKeyId, secretAccessKey] = STORAGE_SETTINGS.map(name => configuredEnv(name, env));
-  if (!endpoint || !region || !accessKeyId || !secretAccessKey) {
-    const missing = STORAGE_SETTINGS.filter(name => !configuredEnv(name, env));
-    log.warn(`Upstream response storage: off (UPSTREAM_RESPONSES_BUCKET is set, but not ${missing.join(", ")})`);
+  const s3 = readS3Settings(env);
+  if ("missing" in s3) {
+    log.warn(`Upstream response storage: off (UPSTREAM_RESPONSES_BUCKET is set, but not ${s3.missing.join(", ")})`);
     return undefined;
   }
-  const client = new S3Client({
-    endpoint,
-    region,
-    credentials: { accessKeyId, secretAccessKey },
-    forcePathStyle: true,
-    // As Neon's storage docs configure it: checksums only where an operation requires one.
-    requestChecksumCalculation: "WHEN_REQUIRED",
-    // A stalled upload would otherwise hold its queue slot indefinitely.
-    requestHandler: { requestTimeout: 30_000 },
-  });
-  const uploader = new ResponseUploader(s3PutObject(client, bucket));
+  const uploader = new ResponseUploader(S3ObjectStorage.connect(s3.settings, bucket));
   setResponseSink(uploader);
   log.info(`Upstream response storage: on (bucket ${bucket})`);
   return uploader;

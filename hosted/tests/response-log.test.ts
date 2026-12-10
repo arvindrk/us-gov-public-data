@@ -3,12 +3,11 @@
  */
 
 import { gunzipSync } from "node:zlib";
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { mockClient } from "aws-sdk-client-mock";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { log } from "../../dist/server/logger.js";
 import { responseSink, setResponseSink, type UpstreamResponse } from "../../dist/shared/response-sink.js";
-import { ResponseUploader, responseKey, s3PutObject, startResponseLog, type PutObject } from "../src/response-log.js";
+import type { ObjectMetadata, ObjectStorage } from "../src/object-storage.js";
+import { ResponseUploader, responseKey, startResponseLog } from "../src/response-log.js";
 
 afterEach(() => {
   setResponseSink(undefined);
@@ -21,13 +20,15 @@ function response(body: string, extra: Partial<UpstreamResponse> = {}): Upstream
   return { url: "https://api.test/v1/x", fetchedAt: Date.UTC(2026, 11, 9, 23, 59), contentType: "application/json", bytes: Buffer.byteLength(body), body: () => body, ...extra };
 }
 
-/** A put whose uploads finish only when the test says so. */
-function heldPut() {
-  const pending: { key: string; body: Buffer; contentType: string | null; finish: (error?: Error) => void }[] = [];
-  const put: PutObject = (key, body, contentType) => new Promise((resolve, reject) => {
-    pending.push({ key, body, contentType, finish: error => (error ? reject(error) : resolve()) });
-  });
-  return { put, pending };
+/** Object storage whose puts finish only when the test says so. */
+function heldStorage() {
+  const pending: { key: string; body: Buffer; metadata?: ObjectMetadata; finish: (error?: Error) => void }[] = [];
+  const storage: ObjectStorage = {
+    put: (key, body, metadata) => new Promise((resolve, reject) => {
+      pending.push({ key, body, metadata, finish: error => (error ? reject(error) : resolve()) });
+    }),
+  };
+  return { storage, pending };
 }
 
 describe("responseKey", () => {
@@ -38,22 +39,22 @@ describe("responseKey", () => {
 
 describe("ResponseUploader", () => {
   it("uploads the redacted body gzipped, after the call that captured it", async () => {
-    const { put, pending } = heldPut();
+    const { storage, pending } = heldStorage();
     const body = vi.fn(() => '{"key":"[redacted]"}');
-    const uploader = new ResponseUploader(put, { log: () => {} });
+    const uploader = new ResponseUploader(storage, { log: () => {} });
 
     const key = uploader.capture(response("", { body, bytes: 20 }));
 
     expect(key).toMatch(/^responses\/2026\/12\/09\/[0-9a-f-]{36}\.gz$/);
     expect(body).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(pending).toHaveLength(1));
-    expect(pending[0]).toMatchObject({ key, contentType: "application/json" });
+    expect(pending[0]).toMatchObject({ key, metadata: { contentType: "application/json", contentEncoding: "gzip" } });
     expect(gunzipSync(pending[0].body).toString()).toBe('{"key":"[redacted]"}');
   });
 
   it("runs at most `concurrency` uploads at once", async () => {
-    const { put, pending } = heldPut();
-    const uploader = new ResponseUploader(put, { concurrency: 2, log: () => {} });
+    const { storage, pending } = heldStorage();
+    const uploader = new ResponseUploader(storage, { concurrency: 2, log: () => {} });
     for (let i = 0; i < 5; i++) uploader.capture(response(`${i}`));
     await vi.waitFor(() => expect(pending).toHaveLength(2));
     pending[0].finish();
@@ -61,9 +62,9 @@ describe("ResponseUploader", () => {
   });
 
   it("drops responses past the byte cap, counts them, and takes more once there is room", async () => {
-    const { put, pending } = heldPut();
+    const { storage, pending } = heldStorage();
     const messages: string[] = [];
-    const uploader = new ResponseUploader(put, { maxQueuedBytes: 10, log: m => messages.push(m) });
+    const uploader = new ResponseUploader(storage, { maxQueuedBytes: 10, log: m => messages.push(m) });
 
     expect(uploader.capture(response("123456"))).toBeDefined();
     expect(uploader.capture(response("123456"))).toBeUndefined();
@@ -77,9 +78,9 @@ describe("ResponseUploader", () => {
   });
 
   it("logs a failed upload and carries on", async () => {
-    const { put, pending } = heldPut();
+    const { storage, pending } = heldStorage();
     const messages: string[] = [];
-    const uploader = new ResponseUploader(put, { concurrency: 1, log: m => messages.push(m) });
+    const uploader = new ResponseUploader(storage, { concurrency: 1, log: m => messages.push(m) });
     const key = uploader.capture(response("a"));
     uploader.capture(response("b"));
     await vi.waitFor(() => expect(pending).toHaveLength(1));
@@ -90,7 +91,7 @@ describe("ResponseUploader", () => {
 
   it("stores what is queued on close, then takes nothing more", async () => {
     const stored: string[] = [];
-    const uploader = new ResponseUploader(async key => { stored.push(key); }, { log: () => {} });
+    const uploader = new ResponseUploader({ put: async key => { stored.push(key); } }, { log: () => {} });
     const keys = [uploader.capture(response("a")), uploader.capture(response("b"))];
     await uploader.close();
     expect(stored.sort()).toEqual([...keys].sort());
@@ -98,26 +99,13 @@ describe("ResponseUploader", () => {
   });
 
   it("gives up on close after the timeout and says how many were not stored", async () => {
-    const { put } = heldPut();
+    const { storage } = heldStorage();
     const messages: string[] = [];
-    const uploader = new ResponseUploader(put, { concurrency: 1, closeTimeoutMs: 10, log: m => messages.push(m) });
+    const uploader = new ResponseUploader(storage, { concurrency: 1, closeTimeoutMs: 10, log: m => messages.push(m) });
     uploader.capture(response("a"));
     uploader.capture(response("b"));
     await uploader.close();
     expect(messages).toEqual(["responses: 2 responses were not stored before shutdown"]);
-  });
-});
-
-describe("s3PutObject", () => {
-  it("puts the body under the key, gzip-encoded, with the upstream Content-Type", async () => {
-    const s3 = mockClient(S3Client);
-    s3.on(PutObjectCommand).resolves({});
-    const body = Buffer.from("gz");
-    await s3PutObject(new S3Client({ region: "us-east-2" }), "responses-bucket")("responses/k.gz", body, "text/csv");
-    expect(s3.commandCalls(PutObjectCommand)[0].args[0].input).toEqual({
-      Bucket: "responses-bucket", Key: "responses/k.gz", Body: body, ContentEncoding: "gzip", ContentType: "text/csv",
-    });
-    s3.restore();
   });
 });
 
