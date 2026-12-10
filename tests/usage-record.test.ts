@@ -16,6 +16,7 @@ const server: ServerFacts = {
   transport: "httpStream",
   toolMode: "full",
   serverVersion: "1.2.3",
+  serverCommit: "abc1234",
   moduleOf: name => (name.startsWith("fred_") ? "fred" : null),
 };
 
@@ -75,6 +76,7 @@ describe("buildToolCallRecord", () => {
       transport: "httpStream",
       tool_mode: "full",
       server_version: "1.2.3",
+      server_commit: "abc1234",
     });
   });
 
@@ -145,7 +147,10 @@ describe("TOOL_CALL_COLUMNS", () => {
   });
 
   it("matches the columns the migrations create", () => {
-    const created = [...migrationColumns("001_tool_calls.sql"), ...migrationColumns("003_error_kind.sql")].filter(c => c !== "id");
+    // 004 adds the same column to tool_calls and feedback.
+    const created = [...new Set([
+      ...migrationColumns("001_tool_calls.sql"), ...migrationColumns("003_error_kind.sql"), ...migrationColumns("004_server_commit.sql"),
+    ])].filter(c => c !== "id");
     expect(created.sort()).toEqual([...TOOL_CALL_COLUMNS].sort());
   });
 

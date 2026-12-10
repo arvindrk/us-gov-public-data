@@ -56,7 +56,7 @@ import { diskCachePath } from "./shared/client.js";
 import { configuredEnv } from "./shared/env.js";
 import { executeInSandbox } from "./shared/sandbox.js";
 import { DOMAINS, authEnvVars, requiresKey, type ApiModule } from "./shared/types.js";
-import { PACKAGE_VERSION } from "./shared/version.js";
+import { PACKAGE_VERSION, SERVER_COMMIT } from "./shared/version.js";
 
 if (process.argv.includes("--version")) {
   console.log(PACKAGE_VERSION);
@@ -249,7 +249,7 @@ const usageSink = database && new BufferedUsageSink(database.query);
 
 const usage: UsageTracking | undefined = usageSink && {
   sink: usageSink,
-  server: { transport, toolMode, serverVersion: PACKAGE_VERSION, moduleOf: name => registry.resolve(name)?.module ?? null },
+  server: { transport, toolMode, serverVersion: PACKAGE_VERSION, serverCommit: SERVER_COMMIT, moduleOf: name => registry.resolve(name)?.module ?? null },
 };
 
 const authenticate = authenticator();
@@ -381,7 +381,7 @@ server.addPrompts(await filterPrompts(buildAnalysisPrompts(), KNOWN_TOOLS, AVAIL
 
 // ─── Feedback tool ───────────────────────────────────────────────────
 
-if (database) server.addTool(trackedTool(feedbackTool({ query: database.query, serverVersion: PACKAGE_VERSION })));
+if (database) server.addTool(trackedTool(feedbackTool({ query: database.query, serverVersion: PACKAGE_VERSION, serverCommit: SERVER_COMMIT })));
 
 // ─── Code mode tool ──────────────────────────────────────────────────
 

@@ -24,6 +24,9 @@ ENV MCP_TRANSPORT=httpStream \
 # The response cache lives in /home/node/.cache. Creating it here, owned by "node", makes a volume
 # mounted there (-v us-gov-cache:/home/node/.cache) writable, so the cache survives redeploys.
 RUN mkdir -p /home/node/.cache && chown node:node /home/node/.cache
+# The commit this image was built from, logged with each tool call (deploy.yml sets it).
+ARG SERVER_COMMIT=""
+ENV SERVER_COMMIT=$SERVER_COMMIT
 # The base image's unprivileged "node" user (numeric, so runAsNonRoot checks can verify it).
 USER 1000:1000
 EXPOSE 8080

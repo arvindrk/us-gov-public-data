@@ -38,12 +38,13 @@ export const feedbackParameters = z.object({
 export interface FeedbackToolOptions {
   query: Query;
   serverVersion: string;
+  serverCommit?: string | null;
   limiter?: CallerRateLimiter;
   log?: (message: string) => void;
 }
 
 export function feedbackTool({
-  query, serverVersion, limiter = new CallerRateLimiter(FEEDBACK_RATE_LIMITS), log = console.error,
+  query, serverVersion, serverCommit = null, limiter = new CallerRateLimiter(FEEDBACK_RATE_LIMITS), log = console.error,
 }: FeedbackToolOptions): Tool<ServerSession, typeof feedbackParameters> {
   return {
     name: FEEDBACK_TOOL_NAME,
@@ -64,7 +65,7 @@ export function feedbackTool({
       if (!decision.allowed) {
         throw new UserError(`Feedback limit reached. Try again in ${decision.retryAfterSeconds}s, or open an issue at ${ISSUES_URL}.`);
       }
-      const record = buildFeedbackRecord(input, ctx as ToolCallContext, serverVersion);
+      const record = buildFeedbackRecord(input, ctx as ToolCallContext, serverVersion, serverCommit);
       try {
         const id = await insertFeedback(query, record);
         return `Recorded as feedback #${id}. Thank you: the maintainers review every submission.`;
