@@ -65,6 +65,7 @@ src/
       ...
 migrations/                 # SQL schema for the public server's database (npm run db:migrate)
 deploy/                     # Deployment of a public server: Compose file, start script, setup guide
+hosted/                     # Private workspace for the public server only: preloaded in the Docker image, never published
 ```
 
 ## What Each File Does

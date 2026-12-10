@@ -1,0 +1,10 @@
+{
+  "name": "us-gov-public-data-hosted",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Setup for the public deployment only: preloaded before the server in the Docker image, never published.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc"
+  }
+}

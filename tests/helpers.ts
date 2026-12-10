@@ -5,9 +5,7 @@
  * so test files don't duplicate boilerplate.
  */
 
-/// <reference types="vite/client" />
-
-import { readdirSync, existsSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -26,11 +24,6 @@ export const moduleDirs = readdirSync(apisDir, { withFileTypes: true })
 
 /** Required files every module folder must contain. */
 export const requiredFiles = ["index.ts", "meta.ts", "sdk.ts", "tools.ts"] as const;
-
-/** Check if a module has a specific file. */
-export function moduleHasFile(moduleName: string, fileName: string): boolean {
-  return existsSync(join(apisDir, moduleName, fileName));
-}
 
 // ─── Module loading (via import.meta.glob) ───────────────────────────
 

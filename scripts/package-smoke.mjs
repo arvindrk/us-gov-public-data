@@ -8,6 +8,8 @@
  * - importing the root is side-effect free: it starts no server, writes
  *   nothing to stdout, and creates no cache directory
  * - the us-gov-public-data bin runs (--version, --list-modules --json)
+ * - nothing from the private hosted/ workspace ships: no hosted/ files, and none
+ *   of its dependencies in the package's dependencies or a consumer's install
  *
  * Usage: npm run test:package (needs network access for npm install).
  */
@@ -19,6 +21,11 @@ import { join } from "node:path";
 
 const repo = process.cwd();
 const pkg = JSON.parse(readFileSync(join(repo, "package.json"), "utf-8"));
+const hostedPkg = JSON.parse(readFileSync(join(repo, "hosted", "package.json"), "utf-8"));
+// Hosted-only packages: whatever the hosted workspace depends on, plus the ones it is meant to keep out
+// of the package even if someone moves them to the root package.json.
+const hostedOnlyNames = new Set([...Object.keys(hostedPkg.dependencies ?? {}), ...Object.keys(hostedPkg.devDependencies ?? {})]);
+const isHostedOnly = name => hostedOnlyNames.has(name) || name === "@opentelemetry/sdk-node" || name.startsWith("@aws-sdk/");
 const work = mkdtempSync(join(tmpdir(), "govdata-pack-"));
 const app = join(work, "app");
 const cacheHome = join(work, "cache-home");
@@ -58,13 +65,21 @@ try {
   for (const required of ["package.json", "README.md", "LICENSE", "dist/server.js", "dist/apis/index.js", "dist/apis/fred/sdk.js", "dist/shared/client.js"]) {
     check(`tarball contains ${required}`, paths.has(required));
   }
-  const unexpected = [...paths].filter(p => p.startsWith("dist/sdk/") || p.startsWith("src/") || p.startsWith("tests/") || p === ".env");
+  const unexpected = [...paths].filter(p => p.startsWith("dist/sdk/") || p.startsWith("src/") || p.startsWith("tests/") || p.startsWith("hosted/") || p === ".env");
   check("tarball has no dead or source files", unexpected.length === 0, unexpected.slice(0, 5).join(", "));
 
   // 2. Install it into a scratch project.
   mkdirSync(app);
   writeFileSync(join(app, "package.json"), JSON.stringify({ name: "govdata-package-smoke", private: true, type: "module" }));
   run("npm", ["install", join(work, filename), "--no-audit", "--no-fund", "--loglevel=error"], { cwd: app });
+
+  const packedPkg = JSON.parse(readFileSync(join(app, "node_modules", pkg.name, "package.json"), "utf-8"));
+  const declared = ["dependencies", "optionalDependencies", "peerDependencies"].flatMap(field => Object.keys(packedPkg[field] ?? {}));
+  const declaredHosted = declared.filter(isHostedOnly);
+  check("package.json declares no hosted-only dependency", declaredHosted.length === 0, declaredHosted.join(", "));
+  const installed = JSON.parse(run("npm", ["query", "*"], { cwd: app }).stdout).map(p => p.name);
+  const installedHosted = [...new Set(installed.filter(isHostedOnly))];
+  check("consumer install has no hosted-only package", installedHosted.length === 0, installedHosted.slice(0, 5).join(", "));
 
   const node = (script, env = {}) => run(process.execPath, ["--input-type=module", "-e", script], {
     cwd: app,

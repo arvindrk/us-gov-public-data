@@ -25,4 +25,3 @@ export const prompts: InputPrompt<any, any>[] = [
 
 // ─── Re-export cache control ─────────────────────────────────────────
 
-export { clearCache } from "./sdk.js";

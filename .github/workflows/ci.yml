@@ -42,6 +42,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Unused files, exports and dependencies
+        run: npm run knip
+
       - name: Build
         run: npm run build
 
@@ -140,6 +143,12 @@ jobs:
           test "$code" -ne 0
           echo "$out" | grep -q "DATABASE_URL is not set"
           docker run --rm --entrypoint ls us-gov-public-data:ci migrations | grep -q '^001_tool_calls.sql$'
+
+      - name: Installs and preloads the hosted workspace
+        run: |
+          # npm ci silently skips a workspace whose package.json is missing, dropping its dependencies.
+          docker run --rm --entrypoint test us-gov-public-data:ci -L node_modules/us-gov-public-data-hosted
+          docker run --rm --entrypoint test us-gov-public-data:ci -f hosted/dist/index.js
 
       - name: Refuses to start without MCP_AUTH_TOKEN
         run: |
