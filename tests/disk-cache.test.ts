@@ -32,6 +32,7 @@ describe("CacheStore", () => {
     const store = new CacheStore({ root });
     const before = Date.now();
     store.set("fred", "https://api/x|json", { rows: [1, 2] }, 60_000);
+    await store.idle();
 
     const [name, ...rest] = files(join(root, "fred"));
     expect(rest).toEqual([]);
@@ -50,6 +51,7 @@ describe("CacheStore", () => {
     const root = tempRoot();
     const store = new CacheStore({ root });
     store.set("ns", "k", 1, 60_000);
+    await store.idle();
     const [name] = files(join(root, "ns"));
     const path = join(root, "ns", name);
     const entry = JSON.parse(readFileSync(path, "utf-8"));
@@ -64,6 +66,7 @@ describe("CacheStore", () => {
     const root = tempRoot();
     const store = new CacheStore({ root });
     store.set("ns", "k", { ok: true }, 60_000);
+    await store.idle();
     const [name] = files(join(root, "ns"));
     writeFileSync(join(root, "ns", name), "{ truncated");
     expect(await store.get("ns", "k")).toBeUndefined();
@@ -73,8 +76,19 @@ describe("CacheStore", () => {
     const root = tempRoot();
     const store = new CacheStore({ root });
     for (let i = 0; i < 20; i++) store.set("ns", "same-key", { i }, 60_000);
+    await store.idle();
     expect(files(join(root, "ns"))).toHaveLength(1);
-    expect((await store.get("ns", "same-key"))?.data).toEqual({ i: 19 });
+    expect((await new CacheStore({ root }).get("ns", "same-key"))?.data).toEqual({ i: 19 });
+  });
+
+  it("serves an entry before its write lands", async () => {
+    const root = tempRoot();
+    const store = new CacheStore({ root });
+    store.set("ns", "k", { v: 1 }, 60_000);
+    expect(files(join(root, "ns"))).toEqual([]);
+    expect((await store.get("ns", "k"))?.data).toEqual({ v: 1 });
+    await store.idle();
+    expect(files(join(root, "ns"))).toHaveLength(1);
   });
 
   it("does not store entries over the per-entry limit", async () => {
@@ -123,7 +137,7 @@ describe("CacheStore", () => {
     const store = new CacheStore({ root, maxTotalBytes: 9000 });
     const pad = "x".repeat(1000);
     for (let i = 0; i <= 7; i++) store.set("ns", `k${i}`, pad, 60_000);
-    await store.idle(); // the first write measures the cache
+    await store.idle(); // the writes land, and the first one measures the cache
 
     // Last use: k0 just now; k1..k7 progressively longer ago (k1 is the oldest).
     const pathOf = (k: string) => {
@@ -148,6 +162,7 @@ describe("CacheStore", () => {
     const root = tempRoot();
     const store = new CacheStore({ root });
     store.set("ns", "k", 1, 60_000);
+    await store.idle();
     const [name] = files(join(root, "ns"));
     const path = join(root, "ns", name);
     const old = new Date(Date.now() - 3_600_000);
@@ -179,7 +194,9 @@ describe("CacheStore", () => {
 
   it("persists across store instances (server restart)", async () => {
     const root = tempRoot();
-    new CacheStore({ root }).set("ns", "k", { v: 1 }, 60_000);
+    const writer = new CacheStore({ root });
+    writer.set("ns", "k", { v: 1 }, 60_000);
+    await writer.idle();
     expect((await new CacheStore({ root }).get("ns", "k"))?.data).toEqual({ v: 1 });
   });
 
