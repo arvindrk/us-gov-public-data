@@ -39,7 +39,7 @@ describe("tool spans", () => {
     const api = client();
     const tool = traceTool(serveTool({
       name: "demo_tool",
-      execute: async () => JSON.stringify({ summary: "ok", rows: await api.get("/rows", { q: "1" }) }),
+      execute: async (_args: unknown, _ctx: unknown) => JSON.stringify({ summary: "ok", rows: await api.get("/rows", { q: "1" }) }),
     }, 150_000));
 
     await tool.execute({}, {});
@@ -54,7 +54,7 @@ describe("tool spans", () => {
   });
 
   it("marks a failed call with its error kind", async () => {
-    const tool = traceTool({ name: "failing_tool", execute: async () => { throw new ToolCallError("invalid_args", "bad"); } });
+    const tool = traceTool({ name: "failing_tool", execute: async (_args: unknown, _ctx: unknown) => { throw new ToolCallError("invalid_args", "bad"); } });
 
     await expect(tool.execute({}, {})).rejects.toThrow("bad");
 
@@ -65,7 +65,7 @@ describe("tool spans", () => {
   });
 
   it("records a shortened result", async () => {
-    const tool = serveTool({ name: "big_tool", execute: async () => JSON.stringify({ items: Array.from({ length: 500 }, (_, i) => ({ i })) }) }, 1_000);
+    const tool = serveTool({ name: "big_tool", execute: async (_args: unknown, _ctx: unknown) => JSON.stringify({ items: Array.from({ length: 500 }, (_, i) => ({ i })) }) }, 1_000);
 
     await tool.execute({}, {});
 
