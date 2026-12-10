@@ -6,7 +6,8 @@
  *
  * - Writes go to a temp file and are renamed into place, so readers (in this
  *   or another process) see either the old entry or the new one, never a torn
- *   file. The last writer wins.
+ *   file. The last writer wins. Writes are asynchronous; until one lands, this
+ *   process serves the entry from memory.
  * - Reads go to disk every time; there is no process-wide copy of the store to
  *   go stale or to rewrite in full.
  * - Entries larger than `maxEntryBytes` are not stored. When the total passes
@@ -19,12 +20,10 @@
  */
 
 import { createHash, randomBytes } from "node:crypto";
-import {
-  chmodSync, mkdirSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync,
-} from "node:fs";
-import { readdir, readFile, stat, unlink, utimes } from "node:fs/promises";
+import { chmodSync, mkdirSync, readdirSync, rmSync, unlinkSync } from "node:fs";
+import { readdir, readFile, rename, stat, unlink, utimes, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { sdkLog } from "./log.js";
 
 const IS_POSIX = process.platform !== "win32";
@@ -52,6 +51,11 @@ interface EntryFile extends CachedResponse {
   key: string;
 }
 
+interface PendingWrite {
+  entry: CachedResponse;
+  done: Promise<void>;
+}
+
 export interface CacheStoreOptions {
   /** Directory holding the namespace directories, or null for memory only. */
   root: string | null;
@@ -73,9 +77,14 @@ export class CacheStore {
   readonly maxTotalBytes: number;
   private readonly memory = new Map<string, Map<string, CachedResponse>>();
   private readonly readyDirs = new Set<string>();
+  /** The newest entry per path whose write hasn't landed; writes to one path run in order. */
+  private readonly writing = new Map<string, PendingWrite>();
+  private readonly writes = new Set<Promise<void>>();
   /** Estimated bytes on disk; null until the first scan finishes. */
   private totalBytes: number | null = null;
   private scanStarted = false;
+  /** Bytes written while a scan or sweep runs, which it may not have seen. */
+  private bytesDuringSweep = 0;
   private sweeping: Promise<void> | null = null;
 
   constructor(opts: CacheStoreOptions) {
@@ -105,6 +114,8 @@ export class CacheStore {
     }
 
     const file = this.entryPath(ns, key);
+    const pending = this.writing.get(file);
+    if (pending) return now < pending.entry.expires ? pending.entry : undefined;
     let entry: EntryFile;
     try {
       entry = JSON.parse(await readFile(file, "utf-8")) as EntryFile;
@@ -145,28 +156,55 @@ export class CacheStore {
     const bytes = Buffer.byteLength(body);
     if (bytes > this.maxEntryBytes) return;
 
-    const file = this.entryPath(ns, key);
-    const tmp = `${file}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+    const dir = this.nsDir(ns);
     try {
-      const dir = this.nsDir(ns);
       if (!this.readyDirs.has(dir)) {
         mkdirPrivate(dir);
         this.readyDirs.add(dir);
       }
-      writeFileSync(tmp, body, { encoding: "utf-8", mode: 0o600 });
-      renameSync(tmp, file);
     } catch {
-      // Best effort: another process may hold the file (Windows) or the disk is full.
-      try { unlinkSync(tmp); } catch { /* already gone */ }
       return;
     }
+    const file = this.entryPath(ns, key);
+    const previous = this.writing.get(file)?.done ?? Promise.resolve();
+    const pending: PendingWrite = { entry: { data, fetchedAt, expires }, done: Promise.resolve() };
+    pending.done = previous
+      .then(async () => {
+        // Superseded by a newer set, or the namespace was cleared.
+        if (this.writing.get(file) !== pending) return;
+        if (await this.write(file, body)) this.recordWrite(bytes);
+      })
+      .finally(() => {
+        if (this.writing.get(file) === pending) this.writing.delete(file);
+        this.writes.delete(pending.done);
+      });
+    this.writing.set(file, pending);
+    this.writes.add(pending.done);
+  }
 
+  /** Atomically replace `file` with `body`. False if the write failed. */
+  private async write(file: string, body: string): Promise<boolean> {
+    const tmp = `${file}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+    try {
+      await writeFile(tmp, body, { encoding: "utf-8", mode: 0o600 });
+      await rename(tmp, file);
+      return true;
+    } catch {
+      // Best effort: another process may hold the file (Windows), the disk is full, or the namespace was cleared.
+      await unlink(tmp).catch(noop);
+      return false;
+    }
+  }
+
+  private recordWrite(bytes: number): void {
     if (!this.scanStarted) {
       this.scanStarted = true;
       this.sweeping = this.sweep(false);
+    } else if (this.sweeping) {
+      this.bytesDuringSweep += bytes;
     } else if (this.totalBytes !== null) {
       this.totalBytes += bytes;
-      if (this.totalBytes > this.maxTotalBytes && !this.sweeping) this.sweeping = this.sweep(true);
+      if (this.totalBytes > this.maxTotalBytes) this.sweeping = this.sweep(true);
     }
   }
 
@@ -174,6 +212,8 @@ export class CacheStore {
   clear(ns: string): void {
     this.memory.delete(ns);
     if (!this.root) return;
+    const dir = this.nsDir(ns);
+    for (const file of this.writing.keys()) if (file.startsWith(dir + sep)) this.writing.delete(file);
     // Retries cover Windows EPERM/EBUSY while a background unlink or mtime refresh holds a file.
     try { rmSync(this.nsDir(ns), { recursive: true, force: true, maxRetries: 5, retryDelay: 20 }); } catch { /* best effort */ }
     this.readyDirs.delete(this.nsDir(ns));
@@ -222,13 +262,18 @@ export class CacheStore {
       }
       if (process.env.DEBUG_CACHE) sdkLog().info({ cacheKiB: Math.round(total / 1024) }, `Cache: swept to ${Math.round(total / 1024)} KiB`);
     }
-    this.totalBytes = total;
+    // Counting a write the sweep also saw only brings the next sweep forward.
+    this.totalBytes = total + this.bytesDuringSweep;
+    this.bytesDuringSweep = 0;
     this.sweeping = null;
   }
 
-  /** Resolves when any background scan or sweep has finished. */
+  /** Resolves when pending writes and any background scan or sweep have finished. */
   async idle(): Promise<void> {
-    while (this.sweeping) await this.sweeping;
+    while (this.writes.size || this.sweeping) {
+      await Promise.all(this.writes);
+      if (this.sweeping) await this.sweeping;
+    }
   }
 }
 
