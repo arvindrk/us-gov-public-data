@@ -16,6 +16,7 @@
 
 import { CacheStore, DiskCache, resolveCacheRoot } from "./disk-cache.js";
 import { MissingCredentialsError, UpstreamError } from "./errors.js";
+import { sdkLog } from "./log.js";
 import { recordSource, type SourceRecord } from "./request-context.js";
 import { redactSecrets } from "./redact.js";
 
@@ -312,7 +313,10 @@ async function fetchRetry(
         // Not enough time left for another attempt: surface this response.
         if (delay >= remaining() - 1000) return res;
         await res.body?.cancel().catch(() => {});
-        console.error(`${name}: HTTP ${res.status}, retry in ${delay}ms (${attempt + 1}/${maxRetries})`);
+        sdkLog().warn(
+          { api: name, status: res.status, delayMs: delay, attempt: attempt + 1, maxRetries },
+          `${name}: HTTP ${res.status}, retry in ${delay}ms (${attempt + 1}/${maxRetries})`,
+        );
         await sleep(delay);
         continue;
       }
@@ -327,7 +331,10 @@ async function fetchRetry(
       if (attempt < maxRetries) {
         const delay = backoffDelay(attempt);
         if (delay >= remaining() - 1000) break;
-        console.error(`${name}: ${lastErr.message}, retry in ${delay}ms (${attempt + 1}/${maxRetries})`);
+        sdkLog().warn(
+          { api: name, delayMs: delay, attempt: attempt + 1, maxRetries },
+          `${name}: ${lastErr.message}, retry in ${delay}ms (${attempt + 1}/${maxRetries})`,
+        );
         await sleep(delay);
       }
     }

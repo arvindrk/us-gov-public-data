@@ -39,7 +39,7 @@ import { discoveryTools } from "./server/discovery.js";
 import { bearerAuthenticator, planHttpAuth, publicAuthenticator, type HttpAuthPlan, type ServerSession } from "./server/http-auth.js";
 import { connectDatabase } from "./server/database.js";
 import { FEEDBACK_TOOL_NAME, feedbackTool } from "./server/feedback/tool.js";
-import { createServerLogger } from "./server/logger.js";
+import { fastMCPLogger, log } from "./server/logger.js";
 import { selectModules } from "./server/module-selection.js";
 import { filterPrompts } from "./server/prompt-filter.js";
 import { buildAnalysisPrompts } from "./server/prompts.js";
@@ -54,6 +54,7 @@ import { rejectedRequestRecorder, trackUsage, type UsageTracking } from "./serve
 import { ToolCallError, wrapError } from "./server/errors.js";
 import { diskCachePath } from "./shared/client.js";
 import { configuredEnv } from "./shared/env.js";
+import { setSdkLogger } from "./shared/log.js";
 import { executeInSandbox } from "./shared/sandbox.js";
 import { DOMAINS, authEnvVars, requiresKey, type ApiModule } from "./shared/types.js";
 import { PACKAGE_VERSION, SERVER_COMMIT } from "./shared/version.js";
@@ -63,7 +64,7 @@ if (process.argv.includes("--version")) {
   process.exit(0);
 }
 
-const logger = createServerLogger();
+setSdkLogger(log);
 
 const MODULES: ApiModule[] = [];
 /** Modules whose import threw; reported instead of silently disappearing. */
@@ -83,7 +84,7 @@ for (const dir of apiDirs) {
     MODULES.push(mod.default as ApiModule);
   } catch (err) {
     FAILED_MODULES.push({ name: dir, error: (err as Error).message });
-    console.error(`Failed to load module "${dir}":`, (err as Error).message);
+    log.error(`Failed to load module "${dir}": ${(err as Error).message}`);
   }
 }
 
@@ -115,6 +116,7 @@ function parseArgs() {
 
 const { transport, port, host, selection, listModules, toolMode } = parseArgs();
 
+// Usage errors that stop the server are for the person running it, so they stay plain text, unlike logs.
 if (toolMode !== "full" && toolMode !== "discovery") {
   console.error(`Unknown tool mode "${toolMode}". Use "full" (default) or "discovery".`);
   process.exit(1);
@@ -178,12 +180,12 @@ if (selection.modules || selection.domains || selection.hideUnconfigured) {
   try {
     const { active, hidden } = selectModules(MODULES, selection);
     activeModules = active;
-    for (const h of hidden) console.error(`Hidden (no ${h.missing.join(", ")}): ${h.name}`);
+    for (const h of hidden) log.info(`Hidden (no ${h.missing.join(", ")}): ${h.name}`);
   } catch (err) {
     console.error((err as Error).message);
     process.exit(1);
   }
-  console.error(
+  log.info(
     `Loaded ${activeModules.length}/${MODULES.length} modules: ${activeModules.map(m => m.name).join(", ")}`,
   );
 }
@@ -197,7 +199,7 @@ for (const mod of activeModules) {
   if (missing.length > 0) {
     // IMPORTANT: for MCP stdio transport, stdout must be reserved for JSON-RPC only.
     // VS Code treats stderr output as warnings; keep it minimal and only log actionable issues.
-    console.warn(
+    log.warn(
       `\u26A0 ${mod.displayName}: ${missing.join(", ")} not set \u2014 tools will fail. Get key: ${mod.auth.signup}`,
     );
   }
@@ -214,7 +216,7 @@ if (transport === "httpStream") {
     process.exit(1);
   }
   if (httpAuth.mode === "none" && httpAuth.reason === "insecure-override") {
-    console.error(`\u26A0 MCP_ALLOW_INSECURE_HTTP=1: serving HTTP on ${host} without authentication.`);
+    log.warn(`\u26A0 MCP_ALLOW_INSECURE_HTTP=1: serving HTTP on ${host} without authentication.`);
   }
 }
 
@@ -262,7 +264,7 @@ const SERVER_TOOL_NAMES = publicMode
 const server = new FastMCP<ServerSession>({
   name: "US Government Public Data",
   version: PACKAGE_VERSION as `${number}.${number}.${number}`,
-  logger,
+  logger: fastMCPLogger(),
   instructions: buildInstructions(activeModules, {
     discovery: toolMode === "discovery",
     toolCount: registry.size,
@@ -605,13 +607,14 @@ if (transport === "httpStream") {
   const access = httpAuth?.mode === "token" ? "bearer token required"
     : publicMode ? `public, ${rateLimits.perMinute}/min and ${rateLimits.perDay}/day per caller`
     : "no authentication";
-  console.error(`MCP server listening on http://${host}:${port}/mcp (HTTP Stream, ${access})`);
-  console.error(`${activeModules.length} modules, ${activeModules.reduce((n, m) => n + m.tools.length, 0)} tools`);
+  log.info(`MCP server listening on http://${host}:${port}/mcp (HTTP Stream, ${access})`);
+  log.info(`${activeModules.length} modules, ${activeModules.reduce((n, m) => n + m.tools.length, 0)} tools`);
   // Without a writable cache directory the cache silently lives in memory and is lost on every restart.
   const cacheDir = diskCachePath();
-  console.error(cacheDir ? `Response cache: ${cacheDir}` : "\u26A0 Response cache: memory only (no private cache directory could be created)");
+  if (cacheDir) log.info(`Response cache: ${cacheDir}`);
+  else log.warn("\u26A0 Response cache: memory only (no private cache directory could be created)");
   if (database && usageSink) {
-    console.error("Usage logging and submit_feedback: on (Postgres)");
+    log.info("Usage logging and submit_feedback: on (Postgres)");
     // Docker stops containers with SIGTERM: write the buffered records before exiting.
     for (const signal of ["SIGTERM", "SIGINT"] as const) {
       process.once(signal, () => {

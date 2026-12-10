@@ -5,6 +5,9 @@ This file lists what upgrading requires.
 
 ## Unreleased
 
+- **Server logs** are JSON lines on stderr (pino), one object per line with `level`, `time` and `msg`, in
+  every transport. Anything that parsed the old plain-text stderr lines needs updating. Usage errors that stop
+  the server (an unknown `--tool-mode`, bad `--modules`, unsafe HTTP settings) stay plain text. stdout is unchanged.
 - **Usage logging:** run `npm run db:migrate` before deploying. Migration `003_error_kind` adds `error_kind`,
   `result_type` and `result_summary` to `tool_calls` and lets `tool_name` be empty (rate-limited requests).
 - **BEA:** `LAST5` and `LAST10` now work on every BEA tool, and malformed years and MNE values are refused

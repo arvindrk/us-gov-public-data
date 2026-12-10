@@ -1,16 +1,33 @@
 /**
- * Server logger passed to FastMCP.
+ * The server's logger: JSON lines on stderr.
  *
  * With the stdio transport, stdout carries JSON-RPC frames only, so nothing
- * here may write to stdout. FastMCP reports through `debug`/`info` in some
- * sessions (e.g. "[FastMCP debug] listRoots method not supported by client");
- * `console.debug`/`console.info` write to stdout in Node, so every level is
- * routed to stderr. Debug output is dropped unless DEBUG or DEBUG_MCP is set.
+ * here may write to stdout. Writes are synchronous: log volume is low, and a
+ * line written just before process.exit() (startup errors, shutdown) is not
+ * lost. Debug output is dropped unless DEBUG or DEBUG_MCP is set.
  */
+
+import { format } from "node:util";
+import { pino, type DestinationStream, type Logger } from "pino";
+
+export function createLogger(
+  env: Record<string, string | undefined> = process.env,
+  destination: DestinationStream = pino.destination({ dest: 2, sync: true }),
+): Logger {
+  return pino({
+    level: env.DEBUG || env.DEBUG_MCP ? "debug" : "info",
+    base: null,
+    timestamp: pino.stdTimeFunctions.isoTime,
+    formatters: { level: label => ({ level: label }) },
+  }, destination);
+}
+
+export const log = createLogger();
 
 type LogFn = (...args: unknown[]) => void;
 
-export interface ServerLogger {
+/** The logger FastMCP takes, with console-style arguments. */
+export interface FastMCPLogger {
   debug: LogFn;
   error: LogFn;
   info: LogFn;
@@ -25,21 +42,28 @@ const SUPPRESSED_WARNINGS = [
   "[FastMCP warning] could not infer client capabilities",
 ];
 
-export function createServerLogger(
-  env: Record<string, string | undefined> = process.env,
-  write: LogFn = (...args) => console.error(...args),
-): ServerLogger {
-  const debugEnabled = Boolean(env.DEBUG || env.DEBUG_MCP);
+/** FastMCP passes a message and sometimes an Error: the Error goes in `err`, stack included. */
+function forward(logger: Logger, level: "debug" | "info" | "warn" | "error"): LogFn {
+  return (...args) => {
+    const err = args.find(a => a instanceof Error);
+    const message = format(...args.filter(a => a !== err));
+    if (err) logger[level]({ err }, message);
+    else logger[level](message);
+  };
+}
+
+export function fastMCPLogger(logger: Logger = log): FastMCPLogger {
+  const warn = forward(logger, "warn");
   return {
-    debug: (...args) => { if (debugEnabled) write(...args); },
-    error: write,
-    info: write,
-    log: write,
+    debug: forward(logger, "debug"),
+    error: forward(logger, "error"),
+    info: forward(logger, "info"),
+    log: forward(logger, "info"),
     warn: (...args) => {
       const suppressed = args.some(
         a => typeof a === "string" && SUPPRESSED_WARNINGS.some(w => a.includes(w)),
       );
-      if (!suppressed) write(...args);
+      if (!suppressed) warn(...args);
     },
   };
 }

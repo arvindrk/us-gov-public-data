@@ -7,6 +7,7 @@
 import type { Caller } from "../caller.js";
 import type { ToolCallContext } from "../context-columns.js";
 import { ToolCallError } from "../errors.js";
+import { log } from "../logger.js";
 import { formatPath, isStandardSchema, type ValidationIssue } from "../tool-registry.js";
 import { trackSources } from "../../shared/request-context.js";
 import { buildToolCallRecord, type ServerFacts, type ToolCallObservation } from "./record.js";
@@ -56,7 +57,9 @@ function record(usage: UsageTracking, call: ToolCallObservation): void {
   try {
     usage.sink.record(buildToolCallRecord(call, usage.server));
   } catch (error) {
-    (usage.log ?? console.error)(`usage: could not record ${call.toolName ?? "a rejected request"}: ${(error as Error).message}`);
+    const message = `usage: could not record ${call.toolName ?? "a rejected request"}: ${(error as Error).message}`;
+    if (usage.log) usage.log(message);
+    else log.error(message);
   }
 }
 

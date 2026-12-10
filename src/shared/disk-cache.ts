@@ -25,6 +25,7 @@ import {
 import { readdir, readFile, stat, unlink, utimes } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { sdkLog } from "./log.js";
 
 const IS_POSIX = process.platform !== "win32";
 
@@ -219,7 +220,7 @@ export class CacheStore {
         await unlink(f.path).catch(noop);
         total -= f.size;
       }
-      if (process.env.DEBUG_CACHE) console.error(`Cache: swept to ${Math.round(total / 1024)} KiB`);
+      if (process.env.DEBUG_CACHE) sdkLog().info({ cacheKiB: Math.round(total / 1024) }, `Cache: swept to ${Math.round(total / 1024)} KiB`);
     }
     this.totalBytes = total;
     this.sweeping = null;

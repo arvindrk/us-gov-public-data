@@ -6,6 +6,7 @@
  */
 
 import type { Query } from "../database.js";
+import { log } from "../logger.js";
 import { TOOL_CALL_COLUMNS, type ToolCallRecord } from "./record.js";
 
 export interface UsageSink {
@@ -25,7 +26,7 @@ export const DEFAULT_BUFFER_OPTIONS: BufferOptions = {
   flushIntervalMs: 5_000,
   batchSize: 200,
   maxBuffered: 10_000,
-  log: message => console.error(message),
+  log: message => log.warn(message),
 };
 
 const columns = TOOL_CALL_COLUMNS.join(", ");

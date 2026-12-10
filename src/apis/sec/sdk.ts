@@ -11,6 +11,7 @@
 
 import { createClient, type ApiClient } from "../../shared/client.js";
 import { configuredEnv } from "../../shared/env.js";
+import { sdkLog } from "../../shared/log.js";
 import { PACKAGE_VERSION } from "../../shared/version.js";
 
 // ─── Clients ─────────────────────────────────────────────────────────
@@ -33,7 +34,8 @@ let warnedNoContact = false;
 function warnIfNoContact(): void {
   if (CONTACT_EMAIL || warnedNoContact) return;
   warnedNoContact = true;
-  console.error(
+  sdkLog().warn(
+    {},
     "SEC EDGAR: SEC_CONTACT_EMAIL is not set. SEC asks automated tools to identify themselves with a contact " +
     "email (https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data) and may block requests without one.",
   );
