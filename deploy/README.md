@@ -48,9 +48,9 @@ One parameter per setting under `/<parameter-path>/`, named like the environment
   `AWS_SECRET_ACCESS_KEY`, to store every upstream response body (optional; see below)
 - `TUNNEL_TOKEN`, from step 3 (given only to `cloudflared`, never to the app)
 - the API keys you want to serve (see [`.env.example`](../.env.example))
-- `OTEL_EXPORTER_OTLP_ENDPOINT`, to export traces and metrics over OTLP (optional; off when unset). The
+- `OTEL_EXPORTER_OTLP_ENDPOINT`, to export traces, metrics and logs over OTLP (optional; off when unset). The
   standard `OTEL_*` variables configure the rest, for example `OTEL_EXPORTER_OTLP_HEADERS` (a `SecureString`)
-  for the backend's credentials
+  for the backend's credentials. Enter values without quotes: they are copied into a Docker env file as is
 
 #### Upstream response storage
 

@@ -122,7 +122,13 @@ In public mode with `DATABASE_URL`, each tool call becomes one `tool_calls` row:
 
 ### Tracing
 
-Each tool call is an OpenTelemetry span (`tools/call <tool>`), with child spans for the stages that can add latency: cache reads and writes, waits for the per-API rate limit, adding `meta.sources`, fitting the size budget, and the code mode sandbox. The package uses only `@opentelemetry/api`, so these spans cost nothing and record nothing unless the application registers an OpenTelemetry SDK. The public server's image does that when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`hosted/src/telemetry.ts`), adding spans for inbound HTTP, upstream requests and Postgres. `npm run trace:baseline` measures p50/p95 per stage against a local Jaeger.
+Each tool call is an OpenTelemetry span (`tools/call <tool>`), with child spans for the stages that can add latency: cache reads and writes, waits for the per-API rate limit, adding `meta.sources`, fitting the size budget, and the code mode sandbox. The package uses only `@opentelemetry/api`, so these spans cost nothing and record nothing unless the application registers an OpenTelemetry SDK. The public server's image does that when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`hosted/src/telemetry.ts`), adding spans for inbound HTTP, upstream requests and Postgres, and exporting the server's log lines with their trace IDs. `npm run trace:baseline` measures p50/p95 per stage against a local Jaeger.
+
+To try it locally, pass the `OTEL_*` settings to Node, not only through `.env`: the server reads `.env` after the telemetry setup has run.
+
+```sh
+node --env-file=.env --import ./hosted/dist/index.js dist/server.js --transport httpStream
+```
 
 ## The Instructions String
 
