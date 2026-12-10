@@ -30,7 +30,7 @@ function stubFetch(...replies: Reply[]) {
   return calls;
 }
 
-/** Move the clock forward by `ms` from now on. */
+/** Move the clock forward by `ms`; `later(0)` freezes it, so steps are measured from one instant. */
 function later(ms: number) {
   const now = Date.now() + ms;
   vi.spyOn(Date, "now").mockReturnValue(now);
@@ -158,6 +158,7 @@ describe("errors and retries", () => {
   });
 
   it("throws checkError's message, remembers it for a while, and never caches the error body as data", async () => {
+    later(0);
     const calls = stubFetch({ body: { error: "bad series" } }, { body: { data: [1] } });
     const api = client({ name: "chk", checkError: d => (d as { error?: string }).error ?? null });
     await expect(api.get("/s")).rejects.toThrow("chk: bad series");
@@ -191,6 +192,7 @@ describe("caching", () => {
   });
 
   it("remembers a deterministic rejection for REJECTION_TTL_MS instead of resending it", async () => {
+    later(0);
     const calls = stubFetch({ status: 404, body: "no" }, { body: { v: 1 } });
     const api = client();
     const first = await trackSources(() => api.get<never>("/a").catch((e: Error) => e));
