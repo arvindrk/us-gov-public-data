@@ -19,6 +19,7 @@ import { MissingCredentialsError, UpstreamError } from "./errors.js";
 import { sdkLog } from "./log.js";
 import { recordSource, type SourceRecord } from "./request-context.js";
 import { redactSecrets } from "./redact.js";
+import { withSpan } from "./tracing.js";
 
 export { InvalidRequestError, MissingCredentialsError, UpstreamError } from "./errors.js";
 
@@ -293,7 +294,7 @@ async function fetchRetry(
   let lastErr: Error | null = null;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    await limiter.acquire();
+    await withSpan("rate_limit.wait", { "govdata.api": name }, () => limiter.acquire());
     const budget = Math.min(timeoutMs, remaining());
     if (budget <= 0) break;
     try {
@@ -550,7 +551,11 @@ export function createClient(config: ClientConfig): ApiClient {
     const cacheKey = `${cacheIdentity}|${cacheResponseType}`;
     // The identity starts with the URL without credentials; that's what sources report.
     const target = { url: cacheIdentity.slice(0, cacheIdentity.indexOf("|")), method: (init?.method === "POST" ? "POST" : "GET") as "GET" | "POST" };
-    const cached = await cache.get(cacheKey);
+    const cached = await withSpan("cache.get", { "govdata.api": name, "url.full": target.url }, async span => {
+      const entry = await cache.get(cacheKey);
+      span.setAttribute("govdata.cache.hit", entry !== undefined);
+      return entry;
+    });
     if (cached !== undefined) {
       recordSource({ ...target, fetchedAt: cached.fetchedAt, cached: true });
       return cached.data as T;
@@ -570,7 +575,7 @@ export function createClient(config: ClientConfig): ApiClient {
       status = res.status;
       const data = await readResult(res, responseType);
       const fetchedAt = Date.now();
-      cache.set(cacheKey, data, fetchedAt);
+      withSpan("cache.set", { "govdata.api": name }, () => cache.set(cacheKey, data, fetchedAt));
       recordSource({ ...target, fetchedAt, cached: false, status, attempts: sent.count, durationMs: fetchedAt - started });
       return data as T;
     } catch (error) {

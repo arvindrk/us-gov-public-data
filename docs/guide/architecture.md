@@ -27,7 +27,7 @@ src/
     module-selection.ts     # --modules / --domains / --hide-unconfigured
     tool-registry.ts        # One validated entry point for calling any tool by name
     discovery.ts            # Discovery mode: find_tools + call_tool
-    serve-tool.ts           # Wraps each tool: meta.sources + response size budget
+    serve-tool.ts           # Wraps each tool: meta.sources + response size budget, and a tracing span
     response-budget.ts      # Trims oversized results, keeping them valid JSON
     sources.ts              # Adds the upstream requests behind a result to meta.sources
     reference-resources.ts  # govdata://{module}/reference MCP resources
@@ -43,6 +43,7 @@ src/
     client.ts               # createClient() — HTTP client with cache, retry, rate-limit
     disk-cache.ts           # Disk-backed TTL cache (one file per response, LRU-swept)
     request-context.ts      # Records which upstream requests produced a result
+    tracing.ts              # OpenTelemetry spans for request stages (no-op without an SDK)
     types.ts                # Domain, QuestionType, RouteHint, ModuleMeta, ApiModule
     response.ts             # Standardized JSON response helpers
     html.ts                 # htmlToText(): HTML → plain text, tags stripped and entities decoded once
@@ -118,6 +119,10 @@ Every tool goes through `serveTool()`. It records the upstream requests the tool
 `createClient` throws `UpstreamError` for anything the upstream API does wrong (an HTTP error, invalid JSON, an error in the body, a timeout) and records every request, failed ones included. A deterministic rejection (a 4xx other than 401, 403 and 429, or an error in the body) is remembered for 5 minutes and answered from memory rather than resent. SDK functions throw `InvalidRequestError` before sending a request that breaks the API's documented rules.
 
 In public mode with `DATABASE_URL`, each tool call becomes one `tool_calls` row: `error_kind` says why a call failed (`src/server/errors.ts`), `result_type` and `result_summary` say what a successful one returned, and `sources` lists every upstream request with its status, error, attempts and duration. Arguments that fail a tool's schema, and requests over the rate limit (once a minute per IP), get rows too.
+
+### Tracing
+
+Each tool call is an OpenTelemetry span (`tools/call <tool>`), with child spans for the stages that can add latency: cache reads and writes, waits for the per-API rate limit, adding `meta.sources`, fitting the size budget, and the code mode sandbox. The package uses only `@opentelemetry/api`, so these spans cost nothing and record nothing unless the application registers an OpenTelemetry SDK. The public server's image does that when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`hosted/src/telemetry.ts`), adding spans for inbound HTTP, upstream requests and Postgres. `npm run trace:baseline` measures p50/p95 per stage against a local Jaeger.
 
 ## The Instructions String
 
