@@ -12,6 +12,7 @@
  */
 
 import { createClient } from "../../shared/client.js";
+import { InvalidRequestError } from "../../shared/errors.js";
 import { resolveState } from "../../shared/geo.js";
 
 // ─── Client ──────────────────────────────────────────────────────────
@@ -204,7 +205,7 @@ async function resolveWithin(year: number, level: "county" | "place", input: str
   const best = matches.find(r => / (city|town|village|borough)\b/i.test(r[0])) ?? matches[0];
   if (!best) {
     const close = list.rows.filter(r => r[0].toLowerCase().includes(want)).slice(0, 5).map(r => r[0]);
-    throw new Error(`No ${level} named "${input}" in ${state.name}.${close.length ? ` Did you mean: ${close.join("; ")}?` : ""}`);
+    throw new InvalidRequestError(`No ${level} named "${input}" in ${state.name}.${close.length ? ` Did you mean: ${close.join("; ")}?` : ""}`);
   }
   return { code: best[best.length - 1], name: best[0] };
 }
@@ -227,12 +228,12 @@ export async function getPlaceProfile(opts: {
   let geography: PlaceProfile["geography"];
   let fips: string;
   if (opts.zcta) {
-    if (!/^\d{5}$/.test(opts.zcta.trim())) throw new Error(`zcta must be a 5-digit ZIP code, not "${opts.zcta}".`);
+    if (!/^\d{5}$/.test(opts.zcta.trim())) throw new InvalidRequestError(`zcta must be a 5-digit ZIP code, not "${opts.zcta}".`);
     forGeo = `zip code tabulation area:${opts.zcta.trim()}`;
     geography = "zcta";
     fips = opts.zcta.trim();
   } else {
-    if (!opts.state) throw new Error("Give a state (and optionally a county or place), or a zcta.");
+    if (!opts.state) throw new InvalidRequestError("Give a state (and optionally a county or place), or a zcta.");
     const state = resolveState(opts.state);
     if (opts.place) {
       const place = await resolveWithin(year, "place", opts.place, state);

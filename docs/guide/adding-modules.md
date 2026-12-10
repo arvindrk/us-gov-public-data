@@ -219,6 +219,9 @@ export const tools: Tool<any, any>[] = [
 ::: info
 - **Tools return `JSON.stringify()`** with a `summary` field — no markdown
 - **Errors propagate naturally** — `createClient` throws, FastMCP catches and returns `isError: true`
+- **Check documented parameter rules in the SDK, before sending**: throw `InvalidRequestError`
+  (`src/shared/errors.ts`) for values the API is known to reject, so the request isn't sent and the usage log
+  records it as `invalid_args`. Upstream failures are already `UpstreamError`s from `createClient`.
 - **Auth is handled by `createClient`** — no per-tool auth checks
 :::
 

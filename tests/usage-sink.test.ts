@@ -18,7 +18,7 @@ function fakeDatabase() {
       failures--;
       throw new Error("connection refused");
     }
-    batches.push((JSON.parse(params[0] as string) as ToolCallRecord[]).map(r => r.tool_name));
+    batches.push((JSON.parse(params[0] as string) as ToolCallRecord[]).map(r => r.tool_name ?? ""));
     return { rows: [] };
   };
   return { query, batches, failNext: (n: number) => { failures = n; } };

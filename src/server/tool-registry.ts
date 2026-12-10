@@ -15,7 +15,7 @@ import type { ApiModule } from "../shared/types.js";
 
 type IssuePathSegment = PropertyKey | { key: PropertyKey };
 
-interface ValidationIssue {
+export interface ValidationIssue {
   message: string;
   path?: ReadonlyArray<IssuePathSegment>;
 }
@@ -25,7 +25,7 @@ type ValidationResult =
   | { issues: ReadonlyArray<ValidationIssue> };
 
 /** Minimal Standard Schema surface (implemented by Zod 4, which every module uses). */
-interface StandardSchemaLike {
+export interface StandardSchemaLike {
   "~standard": {
     validate: (value: unknown) => ValidationResult | Promise<ValidationResult>;
   };
@@ -49,11 +49,13 @@ export type InvokeResult =
       kind: "unknown_tool" | "invalid_args" | "execution_error";
       message: string;
       tool?: RegisteredTool;
+      /** What the tool threw, for execution errors. */
+      error?: unknown;
     };
 
 // ─── Helpers ─────────────────────────────────────────────────────────
 
-function isStandardSchema(value: unknown): value is StandardSchemaLike {
+export function isStandardSchema(value: unknown): value is StandardSchemaLike {
   return (
     typeof value === "object" &&
     value !== null &&
@@ -62,8 +64,8 @@ function isStandardSchema(value: unknown): value is StandardSchemaLike {
   );
 }
 
-function formatPath(path: ReadonlyArray<IssuePathSegment> | undefined): string {
-  if (!path?.length) return "(root)";
+export function formatPath(path: ReadonlyArray<IssuePathSegment> | undefined, root = "(root)"): string {
+  if (!path?.length) return root;
   return path
     .map(seg => (typeof seg === "object" && seg !== null ? String(seg.key) : String(seg)))
     .join(".");
@@ -198,6 +200,7 @@ export class ToolRegistry {
         kind: "execution_error",
         tool: entry,
         message: err instanceof Error ? err.message : String(err),
+        error: err,
       };
     }
   }

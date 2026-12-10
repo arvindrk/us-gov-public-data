@@ -11,6 +11,7 @@
  */
 
 import { createClient } from "../../shared/client.js";
+import { InvalidRequestError } from "../../shared/errors.js";
 
 // ─── Clients ─────────────────────────────────────────────────────────
 
@@ -335,7 +336,7 @@ export async function getCarSeatStations(opts: {
     });
     return extractResults(res);
   } else {
-    throw new Error("Provide zip, state, or lat+long");
+    throw new InvalidRequestError("Provide zip, state, or lat+long");
   }
   const res = await api.get<NhtsaResponse<CssiStation>>(path);
   return extractResults(res);

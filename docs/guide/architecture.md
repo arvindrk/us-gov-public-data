@@ -110,7 +110,13 @@ No manual wiring — drop a new folder in `apis/` and it's discovered automatica
 
 ### Tool results
 
-Every tool goes through `serveTool()`. It records the upstream requests the tool made (URLs without credentials, with fetch time and cache status) and adds them to the result as `meta.sources`. It then holds the result to a size budget (`MAX_RESPONSE_BYTES`, default 150,000): oversized results lose rows or long strings, but stay valid JSON and say what was trimmed.
+Every tool goes through `serveTool()`. It records the upstream requests the tool made (URLs without credentials, with fetch time and cache status) and adds the successful ones to the result as `meta.sources`. It then holds the result to a size budget (`MAX_RESPONSE_BYTES`, default 150,000): oversized results lose rows or long strings, but stay valid JSON and say what was trimmed.
+
+### Errors and usage records
+
+`createClient` throws `UpstreamError` for anything the upstream API does wrong (an HTTP error, invalid JSON, an error in the body, a timeout) and records every request, failed ones included. A deterministic rejection (a 4xx other than 401, 403 and 429, or an error in the body) is remembered for 5 minutes and answered from memory rather than resent. SDK functions throw `InvalidRequestError` before sending a request that breaks the API's documented rules.
+
+In public mode with `DATABASE_URL`, each tool call becomes one `tool_calls` row: `error_kind` says why a call failed (`src/server/errors.ts`), `result_type` and `result_summary` say what a successful one returned, and `sources` lists every upstream request with its status, error, attempts and duration. Arguments that fail a tool's schema, and requests over the rate limit (once a minute per IP), get rows too.
 
 ## The Instructions String
 

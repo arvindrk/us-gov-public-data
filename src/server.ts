@@ -32,7 +32,7 @@ import "dotenv/config";
 import { readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { FastMCP, UserError, type Tool, type ToolParameters } from "fastmcp";
+import { FastMCP, type Tool, type ToolParameters } from "fastmcp";
 import { z } from "zod";
 import { buildInstructions } from "./server/instructions.js";
 import { discoveryTools } from "./server/discovery.js";
@@ -50,7 +50,8 @@ import { CallerRateLimiter, rateLimitsFromEnv } from "./server/rate-limit.js";
 import { readServerListing, registerPublicPages } from "./server/public-pages.js";
 import { buildToolRegistry } from "./server/tool-registry.js";
 import { BufferedUsageSink } from "./server/usage/sink.js";
-import { trackUsage, type UsageTracking } from "./server/usage/track.js";
+import { rejectedRequestRecorder, trackUsage, type UsageTracking } from "./server/usage/track.js";
+import { ToolCallError, wrapError } from "./server/errors.js";
 import { diskCachePath } from "./shared/client.js";
 import { configuredEnv } from "./shared/env.js";
 import { executeInSandbox } from "./shared/sandbox.js";
@@ -223,10 +224,11 @@ const rateLimits = rateLimitsFromEnv();
 
 function authenticator() {
   if (httpAuth?.mode === "token") return bearerAuthenticator(httpAuth.token);
-  if (httpAuth?.mode === "public") return publicAuthenticator(new CallerRateLimiter(rateLimits));
+  if (httpAuth?.mode === "public") {
+    return publicAuthenticator(new CallerRateLimiter(rateLimits), usage && rejectedRequestRecorder(usage));
+  }
   return undefined;
 }
-const authenticate = authenticator();
 
 // ─── Server ──────────────────────────────────────────────────────────
 
@@ -244,6 +246,13 @@ const registry = buildToolRegistry(activeModules, TOOL_ALIASES);
 const databaseUrl = publicMode ? configuredEnv("DATABASE_URL") : undefined;
 const database = databaseUrl ? await connectDatabase(databaseUrl) : undefined;
 const usageSink = database && new BufferedUsageSink(database.query);
+
+const usage: UsageTracking | undefined = usageSink && {
+  sink: usageSink,
+  server: { transport, toolMode, serverVersion: PACKAGE_VERSION, moduleOf: name => registry.resolve(name)?.module ?? null },
+};
+
+const authenticate = authenticator();
 
 /** Server tools besides the data tools; clear_cache would let any public caller empty the shared cache. */
 const SERVER_TOOL_NAMES = publicMode
@@ -291,11 +300,6 @@ const AVAILABLE_TOOLS = new Set(activeModules.flatMap(m => [...m.tools.map(t => 
 const MAX_RESPONSE = maxResponseBytes();
 
 // ─── Usage logging ───────────────────────────────────────────────────
-
-const usage: UsageTracking | undefined = usageSink && {
-  sink: usageSink,
-  server: { transport, toolMode, serverVersion: PACKAGE_VERSION, moduleOf: name => registry.resolve(name)?.module ?? null },
-};
 
 /** A tool as registered: recorded as usage when logging is on. */
 const tracked = <T extends { name: string; execute: (args: any, ctx: any) => unknown }>(tool: T): T =>
@@ -424,7 +428,7 @@ server.addTool(trackedTool({
   execute: async ({ tool: toolName, tool_args: toolArgs, code }, { reportProgress, session }) => {
     const decision = codeModeLimiter?.check(session?.caller?.ip ?? "unknown");
     if (decision && !decision.allowed) {
-      throw new UserError(`code_mode limit reached. Try again in ${decision.retryAfterSeconds}s, or call the tool directly.`);
+      throw new ToolCallError("rate_limited", `code_mode limit reached. Try again in ${decision.retryAfterSeconds}s, or call the tool directly.`);
     }
     await reportProgress({ progress: 0, total: 2 });
 
@@ -434,15 +438,16 @@ server.addTool(trackedTool({
     if (!call.ok) {
       if (call.kind === "unknown_tool") {
         const hints = registry.suggest(toolName);
-        throw new UserError(
+        throw new ToolCallError(
+          "unknown_tool",
           `Tool '${toolName}' not found.` +
           (hints.length ? ` Did you mean: ${hints.join(", ")}?` : " Use tools/list for available names."),
         );
       }
       if (call.kind === "invalid_args") {
-        throw new UserError(`${call.message}. Fix tool_args and try again.`);
+        throw new ToolCallError("invalid_args", `${call.message}. Fix tool_args and try again.`);
       }
-      throw new UserError(`Error calling '${toolName}': ${call.message}`);
+      throw wrapError(`Error calling '${toolName}': ${call.message}`, call.error);
     }
     const result = call.result;
     const rawResult = typeof result === "string" ? result : JSON.stringify(result);
@@ -457,14 +462,15 @@ server.addTool(trackedTool({
 
     if (outputLimitExceeded) {
       const preview = stdout.length > 1000 ? stdout.slice(0, 1000) + "…" : stdout;
-      throw new UserError(`${error}\n\nFirst ${Math.min(1000, stdout.length)} chars of output:\n${preview}`);
+      throw new ToolCallError("script_error", `${error}\n\nFirst ${Math.min(1000, stdout.length)} chars of output:\n${preview}`);
     }
 
     if (error) {
       const previewLen = Math.min(200, rawResult.length);
       const preview = rawResult.length > 200 ? rawResult.slice(0, 200) + "…" : rawResult;
       const argsJson = JSON.stringify(toolArgs ?? {});
-      throw new UserError(
+      throw new ToolCallError(
+        "script_error",
         `Script error: ${error}\n\n` +
         `Called '${toolName}' with args ${argsJson} — returned ${(beforeBytes / 1024).toFixed(1)}KB. ` +
         `Fix the script and try again. The DATA variable contains the tool's raw response as a string.\n\n` +

@@ -5,6 +5,13 @@ This file lists what upgrading requires.
 
 ## Unreleased
 
+- **Usage logging:** run `npm run db:migrate` before deploying. Migration `003_error_kind` adds `error_kind`,
+  `result_type` and `result_summary` to `tool_calls` and lets `tool_name` be empty (rate-limited requests).
+- **BEA:** `LAST5` and `LAST10` now work on every BEA tool, and malformed years and MNE values are refused
+  before the request is sent.
+- **SDK:** upstream failures throw `UpstreamError` (with the HTTP `status`, exported from
+  `us-gov-public-data/client`), including invalid JSON, which used to be a `SyntaxError`. A deterministic rejection is remembered for 5 minutes instead of being resent.
+
 ## 0.0.4
 
 Nothing changes for stdio, local HTTP or bearer-token setups. New and changed:

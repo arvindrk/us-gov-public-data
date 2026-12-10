@@ -91,5 +91,5 @@ export function getAllTools(): [string, ModuleTool][] {
 /** Column names a migration's CREATE TABLE declares, in order (one column per line). */
 export function migrationColumns(file: string): string[] {
   const sql = readFileSync(join(__dirname, "..", "migrations", file), "utf8");
-  return [...sql.matchAll(/^\s{2}([a-z_]+)\s+(?:bigint|timestamptz|text|jsonb|integer|boolean|inet|double precision)\b/gm)].map(m => m[1]);
+  return [...sql.matchAll(/^\s{2}(?:ADD COLUMN )?([a-z_]+)\s+(?:bigint|timestamptz|text|jsonb|integer|boolean|inet|double precision)\b/gm)].map(m => m[1]);
 }

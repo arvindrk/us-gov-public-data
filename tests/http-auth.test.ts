@@ -2,7 +2,7 @@
  * HTTP transport access control (src/server/http-auth.ts).
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { bearerAuthenticator, isLoopbackHost, planHttpAuth, publicAuthenticator } from "../src/server/http-auth.js";
 import { CallerRateLimiter } from "../src/server/rate-limit.js";
 
@@ -96,5 +96,15 @@ describe("public mode", () => {
     expect(Number(thrown.headers.get("retry-after"))).toBeGreaterThan(0);
     expect(await thrown.json()).toMatchObject({ error: "rate_limited" });
     await expect(auth(request("198.51.100.1"))).resolves.toMatchObject({ authenticated: true });
+  });
+
+  it("tells onRateLimited who was turned away and why, with the message it sends", async () => {
+    const onRateLimited = vi.fn();
+    const auth = publicAuthenticator(new CallerRateLimiter({ perMinute: 1, perDay: 5 }), onRateLimited);
+    await auth(request("203.0.113.9"));
+    expect(onRateLimited).not.toHaveBeenCalled();
+    const thrown = await auth(request("203.0.113.9")).catch(e => e);
+    const { message } = await thrown.json();
+    expect(onRateLimited).toHaveBeenCalledWith(expect.objectContaining({ ip: "203.0.113.9" }), message);
   });
 });

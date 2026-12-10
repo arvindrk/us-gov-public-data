@@ -16,6 +16,7 @@
  */
 
 import { createClient } from "../../shared/client.js";
+import { InvalidRequestError } from "../../shared/errors.js";
 import type {
   BeaDataRow,
   BeaRawResponse,
@@ -108,6 +109,79 @@ export const regionalTables = {
   SAINC5N: "Personal income by NAICS industry",
   SAINC30: "Economic profile",
 } as const;
+
+// ─── Request rules ───────────────────────────────────────────────────
+//
+// From BEA's GetParameterList and GetParameterValues, checked weekly against
+// the live API by tests/smoke/bea.smoke.test.ts. Requests that break them are
+// refused before they are sent: BEA locks a key out for an hour after 30
+// errors in a minute.
+
+/** How each dataset takes Year: its value for all years, and whether it understands LAST5/LAST10. */
+export const YEAR_RULES = {
+  NIPA: { all: "X" },
+  NIUnderlyingDetail: { all: "X" },
+  FixedAssets: { all: "X" },
+  Regional: { all: "ALL", relative: true },
+  GDPbyIndustry: { all: "ALL" },
+  UnderlyingGDPbyIndustry: { all: "ALL" },
+  InputOutput: { all: "ALL" },
+  ITA: { all: "ALL" },
+  IIP: { all: "ALL" },
+  IntlServTrade: { all: "ALL" },
+  MNE: { all: "all" },
+} as const satisfies Record<string, { all: string; relative?: true }>;
+
+export type BeaDataset = keyof typeof YEAR_RULES;
+
+/** The Year forms every dataset tool accepts. */
+export const YEAR_FORMS = "a year (2023), comma-separated years (2021,2022,2023), LAST5, LAST10, or ALL";
+
+/** MNE DirectionOfInvestment values. */
+export const MNE_DIRECTIONS = ["inward", "outward", "parent", "state"] as const;
+
+/** MNE Classification values. */
+export const MNE_CLASSIFICATIONS = [
+  "Country", "CountryByDestination", "CountryByIndustry", "CountrybyType", "CountryofUBO", "CountryofUBObyDestination",
+  "CountryofUBObyIndustry", "countryofUBObyType", "Industry", "IndustryByCountry", "IndustrybyCountryofUBO",
+  "IndustryByDestination", "IndustrybyType", "IndustryofSales", "IndustryofUSParent", "IndustryofUSParentAllIndustries",
+  "IndustryofUSParentByCountry", "StatebyCountryofUBO", "StatebyType", "TypeofExpenditure",
+] as const;
+
+/**
+ * The Year value to send for `spec`. Outside Regional, BEA rejects LAST5 and
+ * LAST10, so they become the explicit years (the current one and those before
+ * it); ALL and X become the dataset's own all-years value. A list of years
+ * needs at least one that has begun: BEA rejects a list of future years.
+ */
+export function resolveYear(dataset: BeaDataset, spec: string, now = new Date()): string {
+  const rule: { all: string; relative?: true } = YEAR_RULES[dataset];
+  const value = spec.replace(/\s+/g, "");
+  const upper = value.toUpperCase();
+  if (upper === "ALL" || upper === "X") return rule.all;
+  const current = now.getUTCFullYear();
+  const last = /^LAST(5|10)$/.exec(upper);
+  if (last) {
+    if (rule.relative) return upper;
+    const count = Number(last[1]);
+    return Array.from({ length: count }, (_, i) => current - count + 1 + i).join(",");
+  }
+  const years = value.split(",");
+  if (!years.every(y => /^\d{4}$/.test(y))) {
+    throw new InvalidRequestError(`bea: Year must be ${YEAR_FORMS}, not "${spec}".`);
+  }
+  if (years.every(y => Number(y) > current)) {
+    throw new InvalidRequestError(`bea: ${dataset} has no data for ${value} yet; ask for ${current} or earlier.`);
+  }
+  return value;
+}
+
+/** `value` as BEA spells it, matched case-insensitively against the parameter's values. */
+function matchValue<T extends string>(parameter: string, value: string, allowed: readonly T[]): T {
+  const match = allowed.find(a => a.toLowerCase() === value.trim().toLowerCase());
+  if (!match) throw new InvalidRequestError(`bea: ${parameter} must be one of ${allowed.join(", ")}, not "${value}".`);
+  return match;
+}
 
 // ─── Helpers ─────────────────────────────────────────────────────────
 
@@ -292,12 +366,12 @@ export async function getNationalGdp(opts: {
   tableName?: string;
   /** A=annual, Q=quarterly, M=monthly. Multiple: "A,Q". */
   frequency?: string;
-  /** Year(s) or special: "LAST5", "LAST10", "ALL", "X", or comma-separated like "2020,2021". */
+  /** A year, comma-separated years, "LAST5" (default), "LAST10", or "ALL". */
   year?: string;
 } = {}): Promise<BeaNationalGdpResult> {
   const tableName = opts.tableName ?? "T10101";
   const frequency = opts.frequency ?? "Q";
-  const year = opts.year ?? "LAST5";
+  const year = resolveYear("NIPA", opts.year ?? "LAST5");
 
   const raw = await api.get("", {
     method: "GetData",
@@ -330,7 +404,7 @@ export async function getGdpByState(opts: {
   const tableName = opts.tableName ?? "SAGDP1";
   const geoFips = opts.geoFips ?? "STATE";
   const lineCode = opts.lineCode ?? "1";
-  const year = opts.year ?? "LAST5";
+  const year = resolveYear("Regional", opts.year ?? "LAST5");
 
   const raw = await api.get("", {
     method: "GetData",
@@ -380,7 +454,7 @@ export async function getPersonalIncome(opts: {
   const tableName = opts.tableName ?? "SAINC1";
   const lineCode = opts.lineCode ?? "3";
   const geoFips = opts.geoFips ?? "STATE";
-  const year = opts.year ?? "LAST5";
+  const year = resolveYear("Regional", opts.year ?? "LAST5");
 
   const raw = await api.get("", {
     method: "GetData",
@@ -416,7 +490,7 @@ export async function getGdpByIndustry(opts: {
   // Default to last 3 complete years (current year data may not be published yet)
   const curYear = new Date().getFullYear();
   const defaultYears = `${curYear - 3},${curYear - 2},${curYear - 1}`;
-  const year = opts.year ?? defaultYears;
+  const year = resolveYear("GDPbyIndustry", opts.year ?? defaultYears);
   const industry = opts.industry ?? "ALL";
 
   const raw = await api.get("", {
@@ -466,12 +540,12 @@ export async function getNipaUnderlyingDetail(opts: {
   tableName?: string;
   /** A=annual, Q=quarterly, or M=monthly. */
   frequency?: string;
-  /** "LAST5", "ALL", "X", or comma-separated years. */
+  /** A year, comma-separated years, "LAST5" (default), "LAST10", or "ALL". */
   year?: string;
 } = {}): Promise<BeaNationalGdpResult> {
   const tableName = opts.tableName ?? "U20305";
   const frequency = opts.frequency ?? "A";
-  const year = opts.year ?? "LAST5";
+  const year = resolveYear("NIUnderlyingDetail", opts.year ?? "LAST5");
 
   const raw = await api.get("", {
     method: "GetData",
@@ -493,11 +567,11 @@ export async function getNipaUnderlyingDetail(opts: {
 /** Fixed Assets — net stock, depreciation, investment. Annual only. */
 export async function getFixedAssets(opts: {
   tableName?: string;
-  /** "LAST5", "ALL", "X", or comma-separated years. */
+  /** A year, comma-separated years, "LAST5" (default), "LAST10", or "ALL". */
   year?: string;
 } = {}): Promise<BeaNationalGdpResult> {
   const tableName = opts.tableName ?? "FAAt101";
-  const year = opts.year ?? "LAST5";
+  const year = resolveYear("FixedAssets", opts.year ?? "LAST5");
 
   const raw = await api.get("", {
     method: "GetData",
@@ -532,7 +606,7 @@ export async function getInternationalTransactions(opts: {
     Indicator: opts.indicator ?? "BalGds",
     AreaOrCountry: opts.areaOrCountry ?? "AllCountries",
     Frequency: opts.frequency ?? "A",
-    Year: opts.year ?? "ALL",
+    Year: resolveYear("ITA", opts.year ?? "ALL"),
   });
 
   const data = extractData(raw);
@@ -563,7 +637,7 @@ export async function getInternationalInvestment(opts: {
     TypeOfInvestment: opts.typeOfInvestment ?? "FinAssetsExclFinDeriv",
     Component: opts.component ?? "Pos",
     Frequency: opts.frequency ?? "A",
-    Year: opts.year ?? "ALL",
+    Year: resolveYear("IIP", opts.year ?? "ALL"),
   });
 
   const data = extractData(raw);
@@ -593,7 +667,7 @@ export async function getIntlServTrade(opts: {
     TradeDirection: opts.tradeDirection ?? "All",
     Affiliation: opts.affiliation ?? "All",
     AreaOrCountry: opts.areaOrCountry ?? "AllCountries",
-    Year: opts.year ?? "All",
+    Year: resolveYear("IntlServTrade", opts.year ?? "ALL"),
   });
 
   const data = extractData(raw);
@@ -609,7 +683,7 @@ export async function getIntlServTrade(opts: {
 }
 
 /** MNE — Direct Investment (DI) and Activities of Multinational Enterprises (AMNE).
- *  For AMNE, ownershipLevel and nonBankAffiliatesOnly are required. */
+ *  AMNE statistics (and so the parent and state directions) need ownershipLevel and nonBankAffiliatesOnly. */
 export async function getMultinationalEnterprises(opts: {
   directionOfInvestment: string;
   classification: string;
@@ -622,15 +696,23 @@ export async function getMultinationalEnterprises(opts: {
   state?: string;
   getFootnotes?: string;
 }): Promise<BeaGenericResult> {
+  const direction = matchValue("DirectionOfInvestment", opts.directionOfInvestment, MNE_DIRECTIONS);
+  const flags = { OwnershipLevel: opts.ownershipLevel, NonbankAffiliatesOnly: opts.nonBankAffiliatesOnly };
+  for (const [name, value] of Object.entries(flags)) {
+    if (value != null) matchValue(name, value, ["0", "1"]);
+    else if (direction === "parent" || direction === "state") {
+      throw new InvalidRequestError(`bea: ${name} ('0' or '1') is required for ${direction} statistics.`);
+    }
+  }
   const params: Record<string, string> = {
     method: "GetData",
     DataSetName: "MNE",
-    DirectionOfInvestment: opts.directionOfInvestment,
-    Classification: opts.classification,
-    Year: opts.year,
+    DirectionOfInvestment: direction,
+    Classification: matchValue("Classification", opts.classification, MNE_CLASSIFICATIONS),
+    Year: resolveYear("MNE", opts.year),
   };
-  if (opts.ownershipLevel != null) params.OwnershipLevel = opts.ownershipLevel;
-  if (opts.nonBankAffiliatesOnly != null) params.NonBankAffiliatesOnly = opts.nonBankAffiliatesOnly;
+  if (opts.ownershipLevel != null) params.OwnershipLevel = opts.ownershipLevel.trim();
+  if (opts.nonBankAffiliatesOnly != null) params.NonbankAffiliatesOnly = opts.nonBankAffiliatesOnly.trim();
   if (opts.seriesId) params.SeriesID = opts.seriesId;
   if (opts.country) params.Country = opts.country;
   if (opts.industry) params.Industry = opts.industry;
@@ -659,7 +741,7 @@ export async function getInputOutput(opts: {
     method: "GetData",
     DataSetName: "InputOutput",
     TableID: opts.tableId,
-    Year: opts.year,
+    Year: resolveYear("InputOutput", opts.year),
   });
 
   const data = extractData(raw);
@@ -690,7 +772,7 @@ export async function getUnderlyingGdpByIndustry(opts: {
   // Default to last 3 complete years (current year data may not exist yet)
   const curYear = new Date().getFullYear();
   const defaultYears = `${curYear - 3},${curYear - 2},${curYear - 1}`;
-  const year = opts.year ?? defaultYears;
+  const year = resolveYear("UnderlyingGDPbyIndustry", opts.year ?? defaultYears);
   const industry = opts.industry ?? "ALL";
 
   const raw = await api.get("", {

@@ -3,10 +3,13 @@
  */
 
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { ERROR_KINDS, ToolCallError } from "../src/server/errors.js";
 import {
-  MAX_ERROR_MESSAGE_LENGTH, TOOL_CALL_COLUMNS, buildToolCallRecord, resolveTarget,
+  MAX_ERROR_MESSAGE_LENGTH, MAX_RESULT_SUMMARY_LENGTH, TOOL_CALL_COLUMNS, buildToolCallRecord, resolveTarget,
   type ServerFacts, type ToolCallObservation,
 } from "../src/server/usage/record.js";
+import { UpstreamError } from "../src/shared/errors.js";
 import { migrationColumns } from "./helpers.js";
 
 const server: ServerFacts = {
@@ -44,7 +47,10 @@ describe("buildToolCallRecord", () => {
       via: null,
       args: { series_id: "GDP" },
       status: "ok",
+      error_kind: null,
       error_message: null,
+      result_type: null,
+      result_summary: null,
       duration_ms: 250,
       response_bytes: 14,
       truncated: false,
@@ -75,8 +81,28 @@ describe("buildToolCallRecord", () => {
   it("records errors, capping long messages", () => {
     const record = buildToolCallRecord(call({ outcome: { ok: false, error: new Error("x".repeat(5000)) } }), server);
     expect(record.status).toBe("error");
+    expect(record.error_kind).toBe("internal");
     expect(record.error_message).toHaveLength(MAX_ERROR_MESSAGE_LENGTH + 1);
-    expect([record.response_bytes, record.truncated]).toEqual([null, false]);
+    expect([record.response_bytes, record.truncated, record.result_type, record.result_summary]).toEqual([null, false, null, null]);
+  });
+
+  it("classifies errors, falling back to the last failed upstream request", () => {
+    const failed = { url: "https://api.stlouisfed.org/c", method: "GET" as const, fetchedAt: 3, cached: false, status: 400, error: "fred: HTTP 400" };
+    const kind = (error: unknown, sources = call().sources) => buildToolCallRecord(call({ outcome: { ok: false, error }, sources }), server).error_kind;
+    expect(kind(new UpstreamError("fred: HTTP 503", 503))).toBe("upstream_unavailable");
+    expect(kind(new Error("No series found"), [...call().sources, failed])).toBe("upstream_error");
+  });
+
+  it("records the type and summary of a JSON result, shortening long summaries", () => {
+    const text = JSON.stringify({ summary: "s".repeat(800), dataType: "empty" });
+    const record = buildToolCallRecord(call({ outcome: { ok: true, result: text } }), server);
+    expect(record.result_type).toBe("empty");
+    expect(record.result_summary).toHaveLength(MAX_RESULT_SUMMARY_LENGTH + 1);
+  });
+
+  it("records a request turned away before its tool was known", () => {
+    const record = buildToolCallRecord(call({ toolName: null, args: {}, sources: [], outcome: { ok: false, error: new ToolCallError("rate_limited", "Too many requests") } }), server);
+    expect([record.tool_name, record.module, record.via, record.error_kind]).toEqual([null, null, null, "rate_limited"]);
   });
 
   it("marks results the size budget shortened", () => {
@@ -118,8 +144,14 @@ describe("TOOL_CALL_COLUMNS", () => {
     expect([...TOOL_CALL_COLUMNS].sort()).toEqual(fields);
   });
 
-  it("matches the columns the migration creates", () => {
-    const created = migrationColumns("001_tool_calls.sql").filter(c => c !== "id");
+  it("matches the columns the migrations create", () => {
+    const created = [...migrationColumns("001_tool_calls.sql"), ...migrationColumns("003_error_kind.sql")].filter(c => c !== "id");
     expect(created.sort()).toEqual([...TOOL_CALL_COLUMNS].sort());
+  });
+
+  it("allows exactly the error kinds the server assigns", () => {
+    const sql = readFileSync(new URL("../migrations/003_error_kind.sql", import.meta.url), "utf8");
+    const allowed = [...(/error_kind IN \(([^)]*)\)/.exec(sql)?.[1] ?? "").matchAll(/'(\w+)'/g)].map(m => m[1]);
+    expect(allowed).toEqual([...ERROR_KINDS]);
   });
 });

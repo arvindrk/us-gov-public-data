@@ -11,6 +11,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from "vitest";
 import { createClient, type ClientConfig } from "../src/shared/client.js";
+import { UpstreamError } from "../src/shared/errors.js";
 import { clearCache as clearDolCache } from "../src/apis/dol/sdk.js";
 
 // The cache directory is captured during module import, before beforeEach runs.
@@ -120,7 +121,9 @@ describe("client: empty and 204 responses", () => {
     await expect(tolerant.get("/cached")).resolves.toBeNull();
     expect(fn).toHaveBeenCalledTimes(1);
 
-    await expect(strict.get("/cached")).rejects.toBeInstanceOf(SyntaxError);
+    const error = await strict.get<never>("/cached").catch((e: Error) => e);
+    expect(error).toBeInstanceOf(UpstreamError);
+    expect(error.cause).toBeInstanceOf(SyntaxError);
     expect(fn).toHaveBeenCalledTimes(2);
   });
 
@@ -130,10 +133,11 @@ describe("client: empty and 204 responses", () => {
     const client = createTestClient(`detector-${label}`, { cacheTtlMs: 60_000, checkError });
 
     await expect(client.get("/rejected")).rejects.toThrow("empty response rejected");
+    // The rejection is remembered (see client-core.test.ts), not cached as data.
     await expect(client.get("/rejected")).rejects.toThrow("empty response rejected");
-    expect(checkError).toHaveBeenCalledTimes(2);
+    expect(checkError).toHaveBeenCalledTimes(1);
     expect(checkError).toHaveBeenCalledWith(null);
-    expect(fn).toHaveBeenCalledTimes(2);
+    expect(fn).toHaveBeenCalledTimes(1);
   });
 
   it("shares cached text responses regardless of the JSON empty-body policy", async () => {

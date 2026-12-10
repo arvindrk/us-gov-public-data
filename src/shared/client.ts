@@ -10,11 +10,16 @@
  *   - Retry with exponential backoff (429, 502, 503, 504)
  *   - Token-bucket rate limiting
  *   - Auth via query param, header, or request body
+ *   - Remembers deterministic rejections for a few minutes instead of resending them
+ *   - Every request, failed ones included, is recorded as a source
  */
 
 import { CacheStore, DiskCache, resolveCacheRoot } from "./disk-cache.js";
-import { recordSource } from "./request-context.js";
+import { MissingCredentialsError, UpstreamError } from "./errors.js";
+import { recordSource, type SourceRecord } from "./request-context.js";
 import { redactSecrets } from "./redact.js";
+
+export { InvalidRequestError, MissingCredentialsError, UpstreamError } from "./errors.js";
 
 // ─── Types ───────────────────────────────────────────────────────────
 
@@ -228,7 +233,16 @@ export const MAX_RETRY_AFTER_MS = 20_000;
 export const DEFAULT_DEADLINE_MS = 45_000;
 
 /** An error that must not be retried (e.g. an excessive Retry-After). */
-class FatalRequestError extends Error {}
+class FatalRequestError extends UpstreamError {}
+
+/** How long a deterministic rejection (4xx other than auth and rate limits, or an error in the body) is remembered. */
+export const REJECTION_TTL_MS = 5 * 60_000;
+
+/** Most rejections remembered per client; the oldest are forgotten first. */
+export const MAX_REJECTIONS = 500;
+
+/** Longest error text kept in a source record. */
+const MAX_SOURCE_ERROR_LENGTH = 500;
 
 /**
  * Parse a `Retry-After` header value.
@@ -262,14 +276,16 @@ function isTimeoutError(e: unknown): boolean {
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
+/** Fetch with retries. `sent.count` is the number of requests sent, retries included. */
 async function fetchRetry(
   url: string,
   init: RequestInit | undefined,
   timeoutMs: number,
   limiter: TokenBucket,
   name: string,
-  maxRetries = 2,
-  deadlineMs = DEFAULT_DEADLINE_MS,
+  maxRetries: number,
+  deadlineMs: number,
+  sent: { count: number },
 ): Promise<Response> {
   const started = Date.now();
   const remaining = () => deadlineMs - (Date.now() - started);
@@ -280,6 +296,7 @@ async function fetchRetry(
     const budget = Math.min(timeoutMs, remaining());
     if (budget <= 0) break;
     try {
+      sent.count++;
       const res = await fetch(url, { ...init, signal: AbortSignal.timeout(budget) });
       if (RETRYABLE.includes(res.status) && attempt < maxRetries) {
         const retryAfterMs = parseRetryAfter(res.headers.get("Retry-After"));
@@ -288,6 +305,7 @@ async function fetchRetry(
           throw new FatalRequestError(
             `${name}: HTTP ${res.status} — the API asked to retry after ${Math.ceil(retryAfterMs / 1000)}s ` +
             `(rate limited). Try again later.`,
+            res.status,
           );
         }
         const delay = retryAfterMs ?? backoffDelay(attempt);
@@ -301,9 +319,11 @@ async function fetchRetry(
       return res;
     } catch (e) {
       if (e instanceof FatalRequestError) throw e;
-      lastErr = isTimeoutError(e)
-        ? new Error(`${name}: request timed out after ${Math.round(budget / 1000)}s`)
-        : e instanceof Error ? e : new Error(String(e));
+      lastErr = new UpstreamError(
+        isTimeoutError(e) ? `${name}: request timed out after ${Math.round(budget / 1000)}s` : e instanceof Error ? e.message : String(e),
+        undefined,
+        { cause: e },
+      );
       if (attempt < maxRetries) {
         const delay = backoffDelay(attempt);
         if (delay >= remaining() - 1000) break;
@@ -312,7 +332,7 @@ async function fetchRetry(
       }
     }
   }
-  throw lastErr ?? new Error(`${name}: request exceeded the ${Math.round(deadlineMs / 1000)}s deadline`);
+  throw lastErr ?? new UpstreamError(`${name}: request exceeded the ${Math.round(deadlineMs / 1000)}s deadline`);
 }
 
 /** Read a response body, turning a mid-body timeout into a clear error. */
@@ -320,12 +340,20 @@ async function readBody(res: Response, kind: "text" | "json", name: string): Pro
   try {
     return kind === "json" ? await res.json() : await res.text();
   } catch (e) {
-    if (isTimeoutError(e)) throw new Error(`${name}: timed out while reading the response body`);
-    if (kind === "json" && e instanceof SyntaxError) {
-      throw new SyntaxError(`${name}: invalid JSON in response (HTTP ${res.status}): ${e.message}`);
-    }
+    if (isTimeoutError(e)) throw new UpstreamError(`${name}: timed out while reading the response body`, undefined, { cause: e });
+    if (kind === "json" && e instanceof SyntaxError) throw invalidJson(name, res.status, e);
     throw e;
   }
+}
+
+/** A body that should be JSON and isn't: an HTML error page, a maintenance notice. */
+function invalidJson(name: string, status: number, cause: SyntaxError): UpstreamError {
+  return new UpstreamError(`${name}: invalid JSON in response (HTTP ${status}): ${cause.message}`, status, { cause });
+}
+
+/** Same request, same answer: worth remembering. Auth failures can be fixed by setting a key, so they aren't. */
+function isDeterministicRejection(error: unknown): error is UpstreamError {
+  return error instanceof UpstreamError && !error.transient && error.status !== 401 && error.status !== 403;
 }
 
 /** Truncate body text to a manageable size for inclusion in error messages. */
@@ -436,6 +464,68 @@ export function createClient(config: ClientConfig): ApiClient {
     }
   }
 
+  /** Recent deterministic rejections by cache key, oldest first. */
+  const rejections = new Map<string, { source: SourceRecord; message: string; status?: number; expires: number }>();
+  const rememberRejections = cacheTtlMs > 0;
+
+  function recentRejection(cacheKey: string) {
+    const hit = rejections.get(cacheKey);
+    if (hit && hit.expires <= Date.now()) rejections.delete(cacheKey);
+    return hit && hit.expires > Date.now() ? hit : undefined;
+  }
+
+  function rememberRejection(cacheKey: string, source: SourceRecord, message: string, status: number | undefined): void {
+    rejections.delete(cacheKey);
+    rejections.set(cacheKey, { source, message, status, expires: Date.now() + REJECTION_TTL_MS });
+    for (const oldest of rejections.keys()) {
+      if (rejections.size <= MAX_REJECTIONS) break;
+      rejections.delete(oldest);
+    }
+  }
+
+  /** The response's data, or the error it carries (HTTP status, invalid JSON, checkError). */
+  async function readResult(res: Response, responseType: "json" | "text"): Promise<unknown> {
+    if (!res.ok) {
+      const body = String(await readBody(res, "text", name).catch(() => ""));
+
+      // Friendly error for auth failures when no credentials are configured
+      if ((res.status === 401 || res.status === 403) && auth && !hasAuth()) {
+        const envVars = Object.values(auth.envParams).join(", ");
+        throw new MissingCredentialsError(
+          `${name}: API key required (HTTP ${res.status}). ` +
+          `Set the ${envVars} environment variable(s) in your .env file or MCP config.`,
+        );
+      }
+
+      throw new UpstreamError(`${name}: HTTP ${res.status} — ${truncateBody(body || res.statusText)}`, res.status);
+    }
+
+    if (responseType === "text") return readBody(res, "text", name);
+
+    let data: unknown;
+    if (emptyBodyAsNull) {
+      // DOL returns a bare 204 when a filter matches nothing. Treat that, or
+      // any successful empty body, as no rows rather than a JSON parse error.
+      const raw = (await readBody(res, "text", name)) as string;
+      if (res.status === 204 || raw.trim() === "") {
+        data = null;
+      } else {
+        try {
+          data = JSON.parse(raw);
+        } catch (e) {
+          throw invalidJson(name, res.status, e as SyntaxError);
+        }
+      }
+    } else {
+      data = await readBody(res, "json", name);
+    }
+
+    // Check for API-level errors in body
+    const err = checkError?.(data);
+    if (err) throw new UpstreamError(`${name}: ${err}`, res.status);
+    return data;
+  }
+
   /**
    * @param cacheIdentity - URL and body WITHOUT credentials; identifies the
    *   response in the cache. Public data doesn't vary by API key.
@@ -452,66 +542,41 @@ export function createClient(config: ClientConfig): ApiClient {
       : responseType;
     const cacheKey = `${cacheIdentity}|${cacheResponseType}`;
     // The identity starts with the URL without credentials; that's what sources report.
-    const source = { url: cacheIdentity.slice(0, cacheIdentity.indexOf("|")), method: (init?.method === "POST" ? "POST" : "GET") as "GET" | "POST" };
+    const target = { url: cacheIdentity.slice(0, cacheIdentity.indexOf("|")), method: (init?.method === "POST" ? "POST" : "GET") as "GET" | "POST" };
     const cached = await cache.get(cacheKey);
     if (cached !== undefined) {
-      recordSource({ ...source, fetchedAt: cached.fetchedAt, cached: true });
+      recordSource({ ...target, fetchedAt: cached.fetchedAt, cached: true });
       return cached.data as T;
     }
 
-    const res = await fetchRetry(url, init, timeoutMs, limiter, name, configMaxRetries, deadlineMs);
-
-    if (!res.ok) {
-      const body = String(await readBody(res, "text", name).catch(() => ""));
-
-      // Friendly error for auth failures when no credentials are configured
-      if ((res.status === 401 || res.status === 403) && auth && !hasAuth()) {
-        const envVars = Object.values(auth.envParams).join(", ");
-        throw new Error(
-          `${name}: API key required (HTTP ${res.status}). ` +
-          `Set the ${envVars} environment variable(s) in your .env file or MCP config.`,
-        );
-      }
-
-      throw new Error(`${name}: HTTP ${res.status} — ${truncateBody(body || res.statusText)}`);
+    const rejected = recentRejection(cacheKey);
+    if (rejected) {
+      recordSource({ ...rejected.source, cached: true });
+      throw new UpstreamError(rejected.message, rejected.status);
     }
 
-    if (responseType === "text") {
-      const text = (await readBody(res, "text", name)) as string;
+    const started = Date.now();
+    const sent = { count: 0 };
+    let status: number | undefined;
+    try {
+      const res = await fetchRetry(url, init, timeoutMs, limiter, name, configMaxRetries, deadlineMs, sent);
+      status = res.status;
+      const data = await readResult(res, responseType);
       const fetchedAt = Date.now();
-      cache.set(cacheKey, text, fetchedAt);
-      recordSource({ ...source, fetchedAt, cached: false });
-      return text as T;
+      cache.set(cacheKey, data, fetchedAt);
+      recordSource({ ...target, fetchedAt, cached: false, status, attempts: sent.count, durationMs: fetchedAt - started });
+      return data as T;
+    } catch (error) {
+      const fetchedAt = Date.now();
+      const message = redactSecrets(error instanceof Error ? error.message : String(error), secretValues());
+      const source: SourceRecord = {
+        ...target, fetchedAt, cached: false, status, attempts: sent.count, durationMs: fetchedAt - started,
+        error: message.length > MAX_SOURCE_ERROR_LENGTH ? `${message.slice(0, MAX_SOURCE_ERROR_LENGTH)}…` : message,
+      };
+      recordSource(source);
+      if (rememberRejections && isDeterministicRejection(error)) rememberRejection(cacheKey, source, message, error.status);
+      throw error;
     }
-
-    let data: unknown;
-    if (emptyBodyAsNull) {
-      // DOL returns a bare 204 when a filter matches nothing. Treat that, or
-      // any successful empty body, as no rows rather than a JSON parse error.
-      const raw = (await readBody(res, "text", name)) as string;
-      if (res.status === 204 || raw.trim() === "") {
-        data = null;
-      } else {
-        try {
-          data = JSON.parse(raw);
-        } catch (e) {
-          throw new SyntaxError(`${name}: invalid JSON in response (HTTP ${res.status}): ${(e as Error).message}`);
-        }
-      }
-    } else {
-      data = await readBody(res, "json", name);
-    }
-
-    // Check for API-level errors in body
-    if (checkError) {
-      const err = checkError(data);
-      if (err) throw new Error(`${name}: ${err}`);
-    }
-
-    const fetchedAt = Date.now();
-    cache.set(cacheKey, data, fetchedAt);
-    recordSource({ ...source, fetchedAt, cached: false });
-    return data as T;
   }
 
   return {

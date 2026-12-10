@@ -5,7 +5,7 @@ description: "What the hosted US Government Public Data MCP server records about
 
 # Privacy Notice
 
-_Last updated: December 8, 2026_
+_Last updated: December 9, 2026_
 
 This notice covers the **hosted MCP server** run by the maintainer of this project. It does not cover the
 software itself: if you install the package and run it yourself (over stdio or on your own server), nothing
@@ -22,8 +22,14 @@ here. See [Your rights](#your-rights) for how to make a request.
 **For each tool call:**
 
 - The tool called and the arguments it was given
-- The outcome: success or error, the error message, how long it took, the size of the result, whether the
-  result was shortened, and which public government APIs were queried (and whether a cached answer was used)
+- The outcome: success or error, the kind of error and its message, how long it took, the size, type and
+  one-line summary of the result, and whether the result was shortened
+- Which public government APIs were queried, and for each request whether a cached answer was used, its
+  HTTP status, any error it returned, how many attempts it took and how long
+
+**When a request is turned away for exceeding the rate limit:** the same caller information below, the time
+and the limit that was reached, at most once a minute per IP address. No tool or arguments are recorded,
+because the request is refused before they are read.
 
 **About the caller, for each tool call:**
 
