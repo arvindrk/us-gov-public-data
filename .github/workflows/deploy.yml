@@ -1,21 +1,25 @@
 name: Deploy
 
-# Deploys a release to the public server: builds the image, pushes it to the
-# GitHub Container Registry, then has the host run deploy/start.sh through AWS
-# Systems Manager. See DEPLOY.md.
+# Deploys main to the public server once CI passes on it: builds the image,
+# pushes it to the GitHub Container Registry, then has the host run
+# deploy/start.sh through AWS Systems Manager. Releases only publish the
+# package (publish.yml). See deploy/README.md.
 #
 # Every identifier (role, region, instance, parameter path) is a secret of the
 # `production` environment, so it is masked in these public logs, and the
 # host's command output is never printed here.
 on:
-  release:
-    types: [published]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
-      tag:
-        description: 'Release tag to deploy, e.g. v0.0.4'
+      ref:
+        description: 'Commit, tag or branch on main to deploy (e.g. to roll back)'
         required: true
         type: string
+        default: main
 
 permissions: {}
 
@@ -23,38 +27,44 @@ concurrency:
   group: deploy
   cancel-in-progress: false
 
-env:
-  TAG: ${{ inputs.tag || github.event.release.tag_name }}
-
 jobs:
   image:
+    # Only main pushes whose CI passed; CI on main cancels superseded runs, so
+    # an older commit never deploys after a newer one.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     # The server runs on ARM64; a native runner builds it without emulation.
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
       packages: write
     outputs:
-      image: ${{ steps.name.outputs.image }}
+      image: ${{ steps.resolve.outputs.image }}
+      sha: ${{ steps.resolve.outputs.sha }}
     steps:
-      - name: Check the tag
-        run: |
-          if [[ ! $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::Not a release tag: $TAG"
-            exit 1
-          fi
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ github.event.workflow_run.head_sha || inputs.ref }}
+          fetch-depth: 0 # for the ancestry check
           persist-credentials: false
 
-      - name: Image name
-        id: name
-        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}:${TAG}" >> "$GITHUB_OUTPUT"
+      - name: Resolve the commit
+        id: resolve
+        run: |
+          sha=$(git rev-parse HEAD)
+          if ! git merge-base --is-ancestor "$sha" origin/main; then
+            echo "::error::$sha is not on main."
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}:sha-${sha}" >> "$GITHUB_OUTPUT"
 
       - name: Build and push
         env:
-          IMAGE: ${{ steps.name.outputs.image }}
+          IMAGE: ${{ steps.resolve.outputs.image }}
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
@@ -78,11 +88,12 @@ jobs:
       - name: Run deploy/start.sh on the host
         env:
           IMAGE: ${{ needs.image.outputs.image }}
+          SHA: ${{ needs.image.outputs.sha }}
           INSTANCE_ID: ${{ secrets.EC2_INSTANCE_ID }}
           PARAMETER_PATH: ${{ secrets.PARAMETER_PATH }}
           DEPLOY_REGION: ${{ secrets.AWS_REGION }}
         run: |
-          source="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${TAG}/deploy"
+          source="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${SHA}/deploy"
           # Systems Manager runs this with /bin/sh (dash on Ubuntu), so it sticks to POSIX sh;
           # start.sh itself runs under bash.
           script=$(cat <<EOF
@@ -95,7 +106,7 @@ jobs:
           )
           parameters=$(jq -n --arg script "$script" '{commands: [$script], executionTimeout: ["900"]}')
           command_id=$(aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript \
-            --comment "deploy $TAG" --parameters "$parameters" --query Command.CommandId --output text)
+            --comment "deploy ${SHA:0:12}" --parameters "$parameters" --query Command.CommandId --output text)
 
           # Report only the outcome; the host's output stays in AWS.
           for _ in $(seq 1 90); do
@@ -103,7 +114,7 @@ jobs:
             status=$(aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID" \
               --query Status --output text 2>/dev/null || echo Pending)
             case "$status" in
-              Success) echo "Deployed $TAG."; exit 0 ;;
+              Success) echo "Deployed ${SHA:0:12}."; exit 0 ;;
               Pending|InProgress|Delayed) ;;
               *) echo "::error::Deploy finished with status $status. Check the command's output in AWS Systems Manager."; exit 1 ;;
             esac

@@ -1,7 +1,8 @@
 # Releasing
 
 Versions are SemVer `X.Y.Z`, starting at `0.0.1`. A release takes two steps: Prepare Release creates a draft,
-and publishing the draft ships it everywhere.
+and publishing the draft ships the package. Releases don't deploy the hosted server: every merge to `main`
+does (see [`deploy/README.md`](../deploy/README.md)).
 
 **Only create releases with Prepare Release.** A release made directly on GitHub's Releases page tags `main`
 without bumping the version, and the publish check then stops it (`Release tag â€¦ does not match package.json`).
@@ -19,11 +20,9 @@ without bumping the version, and the publish check then stops it (`Release tag â
    (with provenance) and to GitHub Packages as `@arvindrk/us-gov-public-data`, and lists the
    version in the [MCP Registry](https://registry.modelcontextprotocol.io) as
    `io.github.arvindrk/us-gov-public-data`. The registry login uses GitHub OIDC, so it needs no secret.
-3. **Deploy**: publishing the release also runs [`deploy.yml`](workflows/deploy.yml), which builds the server
-   image and deploys it to the hosted server. See [`deploy/README.md`](../deploy/README.md).
 
-To run either again for an existing tag (for example after a failed run), open Actions, select Publish or
-Deploy, then Run workflow with the tag (e.g. `v0.0.4`). A manual run uses the workflow file from the branch
+To publish an existing tag again (for example after a failed run), open Actions, select Publish, then Run
+workflow with the tag (e.g. `v0.0.4`). A manual run uses the workflow file from the branch
 you start it on, so a fix merged to `main` applies; re-running a failed run uses the tag's own copy.
 
 ## Version rules
