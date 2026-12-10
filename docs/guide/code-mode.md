@@ -28,7 +28,7 @@ flowchart TD
 
 The key idea: the 5,130 KB of raw data **never enters the LLM context**. The sandbox processes it and only the 194 bytes of extracted output gets returned.
 
-The sandbox is a [QuickJS](https://bellard.org/quickjs/) engine compiled to WebAssembly — it has **no file system, no network, and no access to Node.js**. Scripts can only read `DATA` (the tool response) and write to `console.log()`. It has a 10-second timeout and 64 MB memory limit.
+The sandbox is a [QuickJS](https://bellard.org/quickjs/) engine compiled to WebAssembly — it has **no file system, no network, and no access to Node.js**. Scripts can only read `DATA` (the tool response) and write to `console.log()`. It has a 10-second timeout and 64 MB memory limit, and runs in a worker thread, so a slow script never holds up other requests.
 
 ## Benchmarks
 

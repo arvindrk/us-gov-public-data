@@ -30,6 +30,8 @@ src/
     serve-tool.ts           # Wraps each tool: meta.sources + response size budget, and a tracing span
     response-budget.ts      # Trims oversized results, keeping them valid JSON
     sources.ts              # Adds the upstream requests behind a result to meta.sources
+    sandbox-pool.ts         # Worker threads (piscina) that run code mode scripts off the main thread
+    sandbox-worker.ts       # Worker entry: loads QuickJS, runs one script per task
     reference-resources.ts  # govdata://{module}/reference MCP resources
     http-auth.ts            # HTTP access control: bearer token, loopback only, or public mode
     caller.ts               # Public mode: the caller's IP, user agent and Cloudflare location
