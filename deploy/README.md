@@ -1,14 +1,14 @@
 # Deploying the public server
 
 How to run the server in public mode on a single Linux host, reached only through a Cloudflare Tunnel, with
-releases deployed from GitHub Actions. Values in `<angle brackets>` are yours to choose; none belong in this
+`main` deployed from GitHub Actions. Values in `<angle brackets>` are yours to choose; none belong in this
 repository.
 
 ```
 MCP client → Cloudflare → Tunnel → host: cloudflared ─▶ app (no published ports)
                                          │               ├─ cache: Docker volume
                                          │               └─ usage + feedback → Postgres
-GitHub release → Actions: build image → GHCR
+merge to main → CI passes → Actions: build image → GHCR
                           AWS sign-in (OIDC) → Systems Manager → host runs start.sh
 ```
 
@@ -18,7 +18,7 @@ GitHub release → Actions: build image → GHCR
 |---|---|
 | [`compose.yml`](compose.yml) | The app (public mode, cache volume, no published ports) and `cloudflared` |
 | [`start.sh`](start.sh) | Reads settings from Parameter Store into memory, migrates the database, starts the stack and waits until it is healthy |
-| [`../.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) | On a published release (or by hand): builds and pushes the image, then runs `start.sh` on the host |
+| [`../.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) | After CI passes on `main` (or by hand): builds and pushes the image, then runs `start.sh` on the host |
 
 ## One-time setup
 
@@ -101,8 +101,9 @@ so the host can pull it without credentials. The image holds no secrets.
 
 ## Deploying
 
-Publishing a GitHub release deploys it. To deploy a tag again (for example to roll back), run the **Deploy**
-workflow by hand with that tag. The workflow reports only whether the deploy succeeded; the host's output
+Every merge to `main` deploys once CI passes on it. Pushes that CI skips (docs and Markdown only) don't
+deploy. Images are tagged `sha-<commit>`. To roll back or redeploy, run the **Deploy** workflow by hand with a
+commit, tag or branch; it must be on `main`. The workflow reports only whether the deploy succeeded; the host's output
 stays in Systems Manager's command history.
 
 On the host, `start.sh` pulls the image, runs `scripts/db-migrate.mjs` from it, starts both containers, waits

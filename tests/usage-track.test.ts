@@ -17,7 +17,7 @@ function tracking(record: (row: ToolCallRecord) => void = () => {}): UsageTracki
   return {
     rows,
     sink: { record: row => { rows.push(row); record(row); }, close: async () => {} },
-    server: { transport: "httpStream", toolMode: "full", serverVersion: "1.0.0", moduleOf: () => "fred" },
+    server: { transport: "httpStream", toolMode: "full", serverVersion: "1.0.0", serverCommit: null, moduleOf: () => "fred" },
     log: () => {},
   };
 }

@@ -21,5 +21,8 @@ function readPackageVersion(): string {
 /** The installed package version, e.g. "2026.9.14". */
 export const PACKAGE_VERSION = readPackageVersion();
 
+/** The commit a deployed image was built from (SERVER_COMMIT), or null outside one. */
+export const SERVER_COMMIT = /^[0-9a-f]{7,40}$/.test(process.env.SERVER_COMMIT ?? "") ? process.env.SERVER_COMMIT! : null;
+
 /** User-Agent for upstream APIs that ask callers to identify themselves. */
 export const USER_AGENT = `us-gov-public-data/${PACKAGE_VERSION} (+${REPOSITORY_URL})`;
