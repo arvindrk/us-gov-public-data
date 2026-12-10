@@ -19,6 +19,7 @@
  */
 
 import { createClient } from "../../shared/client.js";
+import { InvalidRequestError } from "../../shared/errors.js";
 import { resolveState } from "../../shared/geo.js";
 
 // ─── Clients ─────────────────────────────────────────────────────────
@@ -393,7 +394,7 @@ export async function getWaterData(opts: {
     });
     return { series: await summarizeSeries(observations), truncated, mode: "latest" };
   }
-  throw new Error("Provide sites or state_cd to get water data.");
+  throw new InvalidRequestError("Provide sites or state_cd to get water data.");
 }
 
 /** A USGS monitoring location (from the Water Data APIs). */
@@ -448,7 +449,7 @@ export async function searchWaterSites(opts: {
       throw new Error(`county_cd "${opts.countyCd}" must be a 5-digit county FIPS (e.g. "24031") or a 3-digit code with state_cd.`);
     }
   }
-  if (!stateFips) throw new Error("Provide state_cd or a 5-digit county_cd to search water monitoring sites.");
+  if (!stateFips) throw new InvalidRequestError("Provide state_cd or a 5-digit county_cd to search water monitoring sites.");
 
   const limit = Math.min(opts.limit ?? WATER_SITES_DEFAULT_LIMIT, WATER_SITES_MAX_LIMIT);
   const res = await waterDataApi.get<{ features?: { id?: string; geometry?: { coordinates?: number[] } | null; properties?: Record<string, unknown> }[] }>(
@@ -523,7 +524,7 @@ export async function getDailyWaterData(opts: {
   } else if (opts.stateCd) {
     location = { state_code: resolveState(opts.stateCd, "state_cd").fips };
   } else {
-    throw new Error("Provide sites or state_cd to get daily water data.");
+    throw new InvalidRequestError("Provide sites or state_cd to get daily water data.");
   }
   const { observations, truncated } = await fetchObservations("daily", { ...location, ...base });
   return { series: await summarizeSeries(observations), truncated };
@@ -623,7 +624,7 @@ export async function getWaterStatistics(opts: {
   day?: number;
 }): Promise<{ reportType: "daily" | "monthly" | "annual"; rows: WaterStatRow[] | WaterAnnualRow[] }> {
   const ids = opts.sites.split(",").map(s => s.trim()).filter(Boolean).map(toMonitoringLocationId);
-  if (!ids.length) throw new Error("Provide at least one site.");
+  if (!ids.length) throw new InvalidRequestError("Provide at least one site.");
   if (opts.day !== undefined && opts.month === undefined) throw new Error("day requires month.");
   if (opts.month !== undefined && opts.day !== undefined && opts.day > DAYS_IN_MONTH[opts.month - 1]) {
     throw new Error(`Month ${opts.month} has no day ${opts.day}.`);

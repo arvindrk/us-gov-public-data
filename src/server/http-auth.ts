@@ -100,18 +100,17 @@ export type ServerSession = {
 /**
  * FastMCP `authenticate` hook for public mode. Every request is accepted and
  * attributed to its caller unless the caller is over its rate limit, which is
- * answered with a 429 and Retry-After.
+ * answered with a 429 and Retry-After, after telling `onRateLimited`.
  */
-export function publicAuthenticator(limiter: CallerRateLimiter) {
+export function publicAuthenticator(limiter: CallerRateLimiter, onRateLimited?: (caller: Caller, message: string) => void) {
   return async (req: IncomingMessage | undefined): Promise<ServerSession> => {
     const caller = callerFromRequest(req ?? { headers: {} }, true);
     const decision = limiter.check(caller.ip ?? "unknown");
     if (decision.allowed) return { authenticated: true, caller };
+    const message = `Too many requests (per-${decision.limit} limit). Retry in ${decision.retryAfterSeconds}s.`;
+    onRateLimited?.(caller, message);
     throw new Response(
-      JSON.stringify({
-        error: "rate_limited",
-        message: `Too many requests (per-${decision.limit} limit). Retry in ${decision.retryAfterSeconds}s.`,
-      }),
+      JSON.stringify({ error: "rate_limited", message }),
       {
         status: 429,
         statusText: "Too Many Requests",

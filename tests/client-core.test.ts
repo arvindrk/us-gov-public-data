@@ -5,7 +5,9 @@
  */
 
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { createClient, qp, type ClientConfig } from "../src/shared/client.js";
+import { MAX_REJECTIONS, REJECTION_TTL_MS, createClient, qp, type ClientConfig } from "../src/shared/client.js";
+import { MissingCredentialsError } from "../src/shared/errors.js";
+import { trackSources } from "../src/shared/request-context.js";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -26,6 +28,12 @@ function stubFetch(...replies: Reply[]) {
     return new Response(body, { status: reply.status ?? 200, headers: reply.headers });
   }));
   return calls;
+}
+
+/** Move the clock forward by `ms`; `later(0)` freezes it, so steps are measured from one instant. */
+function later(ms: number) {
+  const now = Date.now() + ms;
+  vi.spyOn(Date, "now").mockReturnValue(now);
 }
 
 let n = 0;
@@ -149,12 +157,27 @@ describe("errors and retries", () => {
     await expect(client({ name: "html" }).get("/x")).rejects.toThrow(/html: invalid JSON in response \(HTTP 200\)/);
   });
 
-  it("throws checkError's message and does not cache the error body", async () => {
+  it("throws checkError's message, remembers it for a while, and never caches the error body as data", async () => {
+    later(0);
     const calls = stubFetch({ body: { error: "bad series" } }, { body: { data: [1] } });
     const api = client({ name: "chk", checkError: d => (d as { error?: string }).error ?? null });
     await expect(api.get("/s")).rejects.toThrow("chk: bad series");
+    await expect(api.get("/s")).rejects.toThrow("chk: bad series");
+    expect(calls).toHaveLength(1);
+    later(REJECTION_TTL_MS);
     await expect(api.get("/s")).resolves.toEqual({ data: [1] });
     expect(calls).toHaveLength(2);
+  });
+
+  it("throws typed errors: UpstreamError with the deciding status, or MissingCredentialsError", async () => {
+    vi.stubEnv("CORE_TEST_NONE", "");
+    stubFetch({ status: 404, body: "no" });
+    expect(await client().get("/a").catch(e => e)).toMatchObject({ name: "UpstreamError", status: 404, transient: false });
+    stubFetch(new TypeError("fetch failed"));
+    expect(await client({ maxRetries: 0 }).get("/a").catch(e => e)).toMatchObject({ name: "UpstreamError", status: undefined, transient: true });
+    stubFetch({ status: 401, body: "no key" });
+    const auth = { type: "query" as const, envParams: { key: "CORE_TEST_NONE" } };
+    expect(await client({ auth }).get("/a").catch(e => e)).toBeInstanceOf(MissingCredentialsError);
   });
 });
 
@@ -168,12 +191,66 @@ describe("caching", () => {
     expect(calls.map(c => c.url)).toEqual(["https://api.test/v1/a?x=1", "https://api.test/v1/a?x=2"]);
   });
 
-  it("does not cache failures", async () => {
+  it("remembers a deterministic rejection for REJECTION_TTL_MS instead of resending it", async () => {
+    later(0);
     const calls = stubFetch({ status: 404, body: "no" }, { body: { v: 1 } });
     const api = client();
+    const first = await trackSources(() => api.get<never>("/a").catch((e: Error) => e));
+    const second = await trackSources(() => api.get<never>("/a").catch((e: Error) => e));
+    expect(second.result).toMatchObject({ name: "UpstreamError", status: 404, message: first.result.message });
+    expect(calls).toHaveLength(1);
+    expect(first.sources).toEqual([expect.objectContaining({ cached: false, status: 404, attempts: 1, error: expect.stringContaining("HTTP 404") })]);
+    expect(second.sources).toEqual([{ ...first.sources[0], cached: true }]);
+
+    later(REJECTION_TTL_MS - 1);
     await expect(api.get("/a")).rejects.toThrow(/404/);
+    expect(calls).toHaveLength(1);
+    later(1);
     await expect(api.get("/a")).resolves.toEqual({ v: 1 });
     expect(calls).toHaveLength(2);
+  });
+
+  it.each([
+    ["a server error", { status: 500, body: "boom" }],
+    ["rate limiting", { status: 429, body: "slow down" }],
+    ["an auth failure", { status: 403, body: "bad key" }],
+    ["a timeout", Object.assign(new Error("timed out"), { name: "TimeoutError" })],
+  ])("never remembers %s", async (_label, reply) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const calls = stubFetch(reply as Reply, { body: { v: 1 } });
+    const api = client({ maxRetries: 0 });
+    await expect(api.get("/a")).rejects.toThrow();
+    await expect(api.get("/a")).resolves.toEqual({ v: 1 });
+    expect(calls).toHaveLength(2);
+  });
+
+  it("remembers rejections only while caching is on, and at most MAX_REJECTIONS of them", async () => {
+    const uncached = stubFetch({ status: 400, body: "bad" });
+    const off = client({ cacheTtlMs: 0 });
+    await expect(off.get("/a")).rejects.toThrow();
+    await expect(off.get("/a")).rejects.toThrow();
+    expect(uncached).toHaveLength(2);
+
+    const calls = stubFetch({ status: 400, body: "bad" });
+    const api = client();
+    for (let i = 0; i <= MAX_REJECTIONS; i++) await api.get(`/r${i}`).catch(() => {});
+    await api.get(`/r${MAX_REJECTIONS}`).catch(() => {}); // newest: remembered
+    await api.get("/r0").catch(() => {}); // oldest: forgotten
+    expect(calls).toHaveLength(MAX_REJECTIONS + 2);
+  });
+
+  it("records failed requests as sources, with credentials removed and retries counted", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    vi.stubEnv("CORE_TEST_ECHO", "secret-key-123");
+    stubFetch({ status: 503, body: "down" }, { status: 400, body: "bad request for key=secret-key-123" });
+    const auth = { type: "query" as const, envParams: { key: "CORE_TEST_ECHO" } };
+    const { result, sources } = await trackSources(() => client({ auth, name: "echo" }).get<never>("/x").catch((e: Error) => e));
+    expect(result.message).toBe("echo: HTTP 400 — bad request for key=[redacted]");
+    expect(sources).toEqual([{
+      url: "https://api.test/v1/x", method: "GET", fetchedAt: expect.any(Number), cached: false,
+      status: 400, attempts: 2, durationMs: expect.any(Number), error: "echo: HTTP 400 — bad request for key=[redacted]",
+    }]);
   });
 
   it("keys POSTs by body, keeps text and JSON apart, and clears on request", async () => {

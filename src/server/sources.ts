@@ -9,12 +9,12 @@ import type { SourceRecord } from "../shared/request-context.js";
 export const MAX_SOURCES = 10;
 
 /**
- * The result with `meta.sources` added: unique URLs, in request order, with
- * ISO fetch times and `cached: true` for cache hits. Results that aren't a
- * JSON object are returned unchanged.
+ * The result with `meta.sources` added: the unique URLs of successful
+ * requests, in request order, with ISO fetch times and `cached: true` for
+ * cache hits. Results that aren't a JSON object are returned unchanged.
  */
 export function attachSources(result: unknown, sources: SourceRecord[], max = MAX_SOURCES): unknown {
-  if (!sources.length || typeof result !== "string") return result;
+  if (!sources.some(s => !s.error) || typeof result !== "string") return result;
   let obj: unknown;
   try {
     obj = JSON.parse(result);
@@ -25,6 +25,7 @@ export function attachSources(result: unknown, sources: SourceRecord[], max = MA
 
   const seen = new Set<string>();
   const unique = sources.filter(s => {
+    if (s.error) return false;
     const key = `${s.method} ${s.url}`;
     if (seen.has(key)) return false;
     seen.add(key);

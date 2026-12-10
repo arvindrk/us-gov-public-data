@@ -21,6 +21,9 @@ import {
   getMultinationalEnterprises,
   getInputOutput,
   getUnderlyingGdpByIndustry,
+  MNE_CLASSIFICATIONS,
+  MNE_DIRECTIONS,
+  YEAR_FORMS,
 } from "./sdk.js";
 import { tableResponse, emptyResponse } from "../../shared/response.js";
 
@@ -70,7 +73,7 @@ export const tools: Tool<any, any>[] = [
         "NIPA table name (default: T10101 — Real GDP). Other: T10106 (nominal GDP), T10111 (% change), T20100 (personal income)",
       ),
       frequency: z.enum(["Q", "A", "M"]).optional().describe("Frequency: Q=quarterly (default), A=annual, M=monthly"),
-      year: z.string().optional().describe("Year(s) to fetch. Use 'X' for all, 'LAST5' for last 5, or specific year. Default: LAST5"),
+      year: z.string().optional().describe(`Year(s): ${YEAR_FORMS}. Default: LAST5`),
     }),
     execute: async ({ table_name, frequency, year }) => {
       const data = await getNationalGdp({ tableName: table_name, frequency, year });
@@ -169,7 +172,7 @@ export const tools: Tool<any, any>[] = [
         "Table ID: '1' (value added, default), '5' (contributions to GDP growth), '6' (% shares), '25' (real value added)",
       ),
       frequency: z.enum(["Q", "A"]).optional().describe("Frequency: A=annual (default), Q=quarterly (not all tables)"),
-      year: z.string().optional().describe("Year(s): comma-separated or 'ALL'. Default: last 3 complete years"),
+      year: z.string().optional().describe(`Year(s): ${YEAR_FORMS}. Default: last 3 complete years`),
       industry: z.string().optional().describe(
         "'ALL' (default), or specific NAICS codes: '11' (agriculture), '21' (mining), '23' (construction), " +
         "'31-33' (manufacturing), '42' (wholesale), '44-45' (retail), '51' (information), '52' (finance)",
@@ -277,7 +280,7 @@ export const tools: Tool<any, any>[] = [
         "NIUnderlyingDetail table (default: 'U20305'). Use bea_dataset_info to discover tables.",
       ),
       frequency: z.enum(["A", "Q", "M"]).optional().describe("A=annual (default), Q=quarterly, M=monthly"),
-      year: z.string().optional().describe("Year(s): 'LAST5' (default), 'ALL', 'X', or comma-separated years"),
+      year: z.string().optional().describe(`Year(s): ${YEAR_FORMS}. Default: LAST5`),
     }),
     execute: async ({ table_name, frequency, year }) => {
       const data = await getNipaUnderlyingDetail({ tableName: table_name, frequency, year });
@@ -305,7 +308,7 @@ export const tools: Tool<any, any>[] = [
       table_name: z.string().optional().describe(
         "FixedAssets table name (default: 'FAAt101'). Use bea_dataset_info to discover.",
       ),
-      year: z.string().optional().describe("Year(s): 'LAST5' (default), 'ALL', 'X', or comma-separated years"),
+      year: z.string().optional().describe(`Year(s): ${YEAR_FORMS}. Default: LAST5`),
     }),
     execute: async ({ table_name, year }) => {
       const data = await getFixedAssets({ tableName: table_name, year });
@@ -343,7 +346,7 @@ export const tools: Tool<any, any>[] = [
         "'All' for all area/country breakdowns.",
       ),
       frequency: z.string().optional().describe("'A' (annual, default), 'QSA' (quarterly SA), 'QNSA' (quarterly NSA)"),
-      year: z.string().optional().describe("Year(s): 'ALL' (default), or comma-separated years"),
+      year: z.string().optional().describe(`Year(s): ${YEAR_FORMS}. Default: ALL`),
     }),
     execute: async ({ indicator, area_or_country, frequency, year }) => {
       const data = await getInternationalTransactions({
@@ -380,7 +383,7 @@ export const tools: Tool<any, any>[] = [
         "'Pos' (position, default), 'ChgPosTrans', 'ChgPosPrice', 'ChgPosXRate', or 'All'",
       ),
       frequency: z.string().optional().describe("'A' (annual, default), 'QNSA' (quarterly not seasonally adjusted)"),
-      year: z.string().optional().describe("Year(s): 'ALL' (default), or comma-separated years"),
+      year: z.string().optional().describe(`Year(s): ${YEAR_FORMS}. Default: ALL`),
     }),
     execute: async ({ type_of_investment, component, frequency, year }) => {
       const data = await getInternationalInvestment({
@@ -421,7 +424,7 @@ export const tools: Tool<any, any>[] = [
       area_or_country: z.string().optional().describe(
         "'AllCountries' (default total), specific country name, or 'All' for all breakdowns.",
       ),
-      year: z.string().optional().describe("Year(s): 'All' (default for all years), or comma-separated years"),
+      year: z.string().optional().describe(`Year(s): ${YEAR_FORMS}. Default: ALL`),
     }),
     execute: async ({ type_of_service, trade_direction, affiliation, area_or_country, year }) => {
       const data = await getIntlServTrade({
@@ -443,22 +446,18 @@ export const tools: Tool<any, any>[] = [
     description:
       "Get data on Direct Investment (DI) and Activities of Multinational Enterprises (AMNE).\n\n" +
       "DirectionOfInvestment (required):\n" +
-      "- 'Outward': U.S. investment abroad / foreign affiliates\n" +
-      "- 'Inward': Foreign investment in U.S. / U.S. affiliates\n" +
-      "- 'State': U.S. affiliates at state level (AMNE only)\n" +
-      "- 'Parent': U.S. parent enterprises (AMNE only)\n\n" +
-      "Classification (required): 'Country', 'Industry', 'CountryByIndustry'\n\n" +
-      "For AMNE stats, also set ownership_level ('0'=majority-owned, '1'=all) " +
+      "- 'outward': U.S. investment abroad / foreign affiliates\n" +
+      "- 'inward': Foreign investment in U.S. / U.S. affiliates\n" +
+      "- 'state': U.S. affiliates at state level (AMNE only)\n" +
+      "- 'parent': U.S. parent enterprises (AMNE only)\n\n" +
+      "Classification (required): common ones are 'Country', 'Industry', 'CountryByIndustry'.\n\n" +
+      "For AMNE stats (always for 'state' and 'parent'), also set ownership_level ('0'=majority-owned, '1'=all) " +
       "and non_bank_affiliates_only ('0'=both, '1'=nonbank only).",
     annotations: { title: "BEA: Multinational Enterprises", readOnlyHint: true },
     parameters: z.object({
-      direction_of_investment: z.string().describe(
-        "'Outward', 'Inward', 'State', or 'Parent'",
-      ),
-      classification: z.string().describe(
-        "'Country', 'Industry', or 'CountryByIndustry'",
-      ),
-      year: z.string().describe("Year(s): comma-separated or 'ALL'"),
+      direction_of_investment: z.string().describe(MNE_DIRECTIONS.map(d => `'${d}'`).join(", ")),
+      classification: z.string().describe(`One of: ${MNE_CLASSIFICATIONS.join(", ")}`),
+      year: z.string().describe(`Year(s): ${YEAR_FORMS}`),
       ownership_level: z.string().optional().describe(
         "'0' (majority-owned only), '1' (all affiliates). Required for AMNE stats.",
       ),
@@ -507,9 +506,7 @@ export const tools: Tool<any, any>[] = [
       table_id: z.string().describe(
         "Table ID (required). Use bea_dataset_info to discover available tables.",
       ),
-      year: z.string().describe(
-        "Year(s): comma-separated or 'ALL'",
-      ),
+      year: z.string().describe(`Year(s): ${YEAR_FORMS}`),
     }),
     execute: async ({ table_id, year }) => {
       const data = await getInputOutput({ tableId: table_id, year });
@@ -535,7 +532,7 @@ export const tools: Tool<any, any>[] = [
       table_id: z.string().optional().describe(
         "Table ID (default: '210' for value added). Use bea_dataset_info to discover.",
       ),
-      year: z.string().optional().describe("Year(s): comma-separated, 'ALL', or default last 3 years"),
+      year: z.string().optional().describe(`Year(s): ${YEAR_FORMS}. Default: last 3 complete years`),
       industry: z.string().optional().describe("'ALL' (default) or specific NAICS industry codes"),
     }),
     execute: async ({ table_id, year, industry }) => {

@@ -13,6 +13,7 @@
 import { z } from "zod";
 import { UserError } from "fastmcp";
 import type { ApiModule } from "../shared/types.js";
+import { ToolCallError, wrapError } from "./errors.js";
 import type { ToolRegistry } from "./tool-registry.js";
 
 const STOPWORDS = new Set(["a", "an", "and", "by", "for", "from", "get", "in", "of", "on", "or", "the", "to", "with"]);
@@ -144,10 +145,10 @@ export function discoveryTools(registry: ToolRegistry, modules: ApiModule[]) {
         if (!call.ok) {
           if (call.kind === "unknown_tool") {
             const hints = registry.suggest(name);
-            throw new UserError(`Unknown tool "${name}".${hints.length ? ` Did you mean: ${hints.join(", ")}?` : ""} Use find_tools to search.`);
+            throw new ToolCallError("unknown_tool", `Unknown tool "${name}".${hints.length ? ` Did you mean: ${hints.join(", ")}?` : ""} Use find_tools to search.`);
           }
-          if (call.kind === "invalid_args") throw new UserError(`${call.message} Use find_tools to see the input schema.`);
-          throw new UserError(call.message);
+          if (call.kind === "invalid_args") throw new ToolCallError("invalid_args", `${call.message} Use find_tools to see the input schema.`);
+          throw wrapError(call.message, call.error);
         }
         const text = typeof call.result === "string" ? call.result : JSON.stringify(call.result);
         if (!registry.isAlias(name)) return text;

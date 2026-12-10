@@ -37,8 +37,12 @@ describe("recorded sources", () => {
     const first = await trackSources(() => api.get("/series", { id: "GDP" }));
     const second = await trackSources(() => api.get("/series", { id: "GDP" }));
     expect(String(fetchFn.mock.calls[0][0])).toContain(SECRET); // the key is sent upstream…
-    expect(first.sources).toEqual([{ url: "https://api.example.test/series?id=GDP", method: "GET", fetchedAt: expect.any(Number), cached: false }]);
-    expect(second.sources).toEqual([{ ...first.sources[0], cached: true }]); // same fetch time: it's the cached copy
+    expect(first.sources).toEqual([{
+      url: "https://api.example.test/series?id=GDP", method: "GET", fetchedAt: expect.any(Number), cached: false,
+      status: 200, attempts: 1, durationMs: expect.any(Number),
+    }]);
+    // Same fetch time: it's the cached copy.
+    expect(second.sources).toEqual([{ url: first.sources[0].url, method: "GET", fetchedAt: first.sources[0].fetchedAt, cached: true }]);
     expect(JSON.stringify([first, second])).not.toContain(SECRET); // …but never recorded
   });
 
@@ -98,6 +102,14 @@ describe("attachSources", () => {
     expect(attachSources("plain text", [src(1)])).toBe("plain text");
     expect(attachSources("[1,2]", [src(1)])).toBe("[1,2]");
     expect(attachSources('{"a":1}', [])).toBe('{"a":1}');
+  });
+
+  it("lists only the requests that succeeded", () => {
+    const failed = { ...src(3), status: 404, error: "HTTP 404" };
+    expect(JSON.parse(attachSources('{"a":1}', [src(1), failed]) as string).meta.sources).toEqual([
+      { url: "https://api.test/r1", fetchedAt: "2026-09-28T12:00:01.000Z" },
+    ]);
+    expect(attachSources('{"a":1}', [failed])).toBe('{"a":1}');
   });
 });
 

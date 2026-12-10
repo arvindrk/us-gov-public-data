@@ -16,7 +16,7 @@ concurrency:
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -36,6 +36,7 @@ jobs:
         env:
           # Fail, rather than skip, checks whose API key secret is missing.
           SMOKE_STRICT: '1'
+          BEA_API_KEY: ${{ secrets.BEA_API_KEY }}
           CENSUS_API_KEY: ${{ secrets.CENSUS_API_KEY }}
           DATA_GOV_API_KEY: ${{ secrets.DATA_GOV_API_KEY }}
           EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
@@ -73,7 +74,7 @@ jobs:
               else
                 gh issue create --title "$title" --body "The scheduled live smoke tests failed: $RUN_URL
 
-          Failed checks are annotated on the run. An upstream API may have changed, or a secret (CENSUS_API_KEY, DATA_GOV_API_KEY, EIA_API_KEY, FRED_API_KEY) may be missing or expired. Each failing run comments here, and the next passing run closes this issue."
+          Failed checks are annotated on the run. An upstream API may have changed, or a secret (BEA_API_KEY, CENSUS_API_KEY, DATA_GOV_API_KEY, EIA_API_KEY, FRED_API_KEY) may be missing or expired. Each failing run comments here, and the next passing run closes this issue."
               fi
               ;;
             *)
