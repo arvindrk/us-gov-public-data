@@ -45,7 +45,7 @@ import { filterPrompts } from "./server/prompt-filter.js";
 import { buildAnalysisPrompts } from "./server/prompts.js";
 import { modulesWithReference, referenceUri, renderReference } from "./server/reference-resources.js";
 import { maxResponseBytes } from "./server/response-budget.js";
-import { serveTool } from "./server/serve-tool.js";
+import { serveTool, traceTool } from "./server/serve-tool.js";
 import { CallerRateLimiter, rateLimitsFromEnv } from "./server/rate-limit.js";
 import { readServerListing, registerPublicPages } from "./server/public-pages.js";
 import { buildToolRegistry } from "./server/tool-registry.js";
@@ -56,6 +56,7 @@ import { diskCachePath } from "./shared/client.js";
 import { configuredEnv } from "./shared/env.js";
 import { setSdkLogger } from "./shared/log.js";
 import { executeInSandbox } from "./shared/sandbox.js";
+import { withSpan } from "./shared/tracing.js";
 import { DOMAINS, authEnvVars, requiresKey, type ApiModule } from "./shared/types.js";
 import { PACKAGE_VERSION, SERVER_COMMIT } from "./shared/version.js";
 
@@ -301,11 +302,11 @@ const AVAILABLE_TOOLS = new Set(activeModules.flatMap(m => [...m.tools.map(t => 
 /** Size budget for results sent to the client (MAX_RESPONSE_BYTES; see response-budget.ts). */
 const MAX_RESPONSE = maxResponseBytes();
 
-// ─── Usage logging ───────────────────────────────────────────────────
+// ─── Tracing and usage logging ───────────────────────────────────────
 
-/** A tool as registered: recorded as usage when logging is on. */
+/** A tool as registered: traced, and recorded as usage when logging is on. */
 const tracked = <T extends { name: string; execute: (args: any, ctx: any) => unknown }>(tool: T): T =>
-  usage ? trackUsage(tool, usage) : tool;
+  traceTool(usage ? trackUsage(tool, usage) : tool);
 
 /** A server tool, recorded as usage; typed so its `execute` arguments are inferred. */
 const trackedTool = <P extends ToolParameters>(tool: Tool<ServerSession, P>): Tool<ServerSession, P> => tracked(tool);
@@ -457,8 +458,11 @@ server.addTool(trackedTool({
     await reportProgress({ progress: 1, total: 2 });
 
     // Execute script in sandbox
-    const { stdout, beforeBytes, afterBytes, reductionPct, error, outputLimitExceeded } =
-      await executeInSandbox(rawResult, code, publicMode ? { timeoutMs: CODE_MODE_PUBLIC_TIMEOUT_MS } : {});
+    const { stdout, beforeBytes, afterBytes, reductionPct, error, outputLimitExceeded } = await withSpan("code_mode.sandbox", {}, async span => {
+      const run = await executeInSandbox(rawResult, code, publicMode ? { timeoutMs: CODE_MODE_PUBLIC_TIMEOUT_MS } : {});
+      span.setAttribute("govdata.response.bytes", run.beforeBytes);
+      return run;
+    });
 
     await reportProgress({ progress: 2, total: 2 });
 

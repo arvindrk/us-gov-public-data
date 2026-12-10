@@ -5,6 +5,9 @@ This file lists what upgrading requires.
 
 ## Unreleased
 
+- **Tracing:** the SDK and server record OpenTelemetry spans for each tool call and its stages (cache, rate
+  limit wait, `meta.sources`, size budget, code mode) through `@opentelemetry/api`, a new dependency. They are
+  no-ops unless your application registers an OpenTelemetry SDK; when it does, they join its traces.
 - **Server logs** are JSON lines on stderr (pino), one object per line with `level`, `time` and `msg`, in
   every transport. Anything that parsed the old plain-text stderr lines needs updating. Usage errors that stop
   the server (an unknown `--tool-mode`, bad `--modules`, unsafe HTTP settings) stay plain text. stdout is unchanged.

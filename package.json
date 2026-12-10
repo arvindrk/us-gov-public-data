@@ -53,6 +53,7 @@
     "test:watch": "vitest",
     "test:smoke": "vitest run --config vitest.smoke.config.ts",
     "test:package": "node scripts/package-smoke.mjs",
+    "trace:baseline": "node scripts/trace-baseline.mjs",
     "docs:typedoc": "npm run typedoc --prefix docs",
     "docs:generate": "npm run generate --prefix docs",
     "docs:dev": "npm run dev --prefix docs",
@@ -135,6 +136,7 @@
   },
   "type": "module",
   "dependencies": {
+    "@opentelemetry/api": "^1.10.0",
     "dotenv": "^18.0.10",
     "fast-xml-parser": "^5.5.11",
     "fastmcp": "^4.30.0",
@@ -147,6 +149,8 @@
   "devDependencies": {
     "@biomejs/biome": "2.5.14",
     "@modelcontextprotocol/sdk": "^1.30.0",
+    "@opentelemetry/context-async-hooks": "^3.1.2",
+    "@opentelemetry/sdk-trace": "^3.1.2",
     "@types/he": "^1.2.3",
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
