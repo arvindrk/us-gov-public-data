@@ -55,8 +55,9 @@ One parameter per setting under `/<parameter-path>/`, named like the environment
 #### Upstream response storage
 
 With all five settings, every response body the server fetches is gzipped and stored in the bucket as
-`responses/YYYY/MM/DD/<uuid>.gz` (UTC), with the upstream `Content-Type` and `Content-Encoding: gzip`, after
-the tool call has returned. Its key is in the call's `tool_calls.sources[].responseKey`. API keys are removed
+`responses/YYYY/MM/DD/<uuid>.gz` (UTC) after the tool call has returned. Each is a plain gzip file
+(`Content-Type: application/gzip`), so downloads open as `.gz`; the upstream `Content-Type` is kept in the
+object's `upstream-content-type` metadata. Its key is in the call's `tool_calls.sources[].responseKey`. API keys are removed
 from bodies first. Objects never expire; the date prefix lets you add a retention rule later.
 
 Any S3-compatible storage works. With [Neon Object Storage](https://neon.com/docs/storage/overview): create a

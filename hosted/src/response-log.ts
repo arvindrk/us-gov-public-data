@@ -38,6 +38,9 @@ export const DEFAULT_UPLOADER_OPTIONS: UploaderOptions = {
   log: message => log.warn(message),
 };
 
+/** Object metadata holding the upstream response's Content-Type (S3: x-amz-meta-upstream-content-type). */
+const UPSTREAM_CONTENT_TYPE = "upstream-content-type";
+
 /** Object key for a body received at `fetchedAt`: responses/YYYY/MM/DD/<id>.gz, in UTC. */
 export function responseKey(fetchedAt: number, id: string = randomUUID()): string {
   return `responses/${new Date(fetchedAt).toISOString().slice(0, 10).replaceAll("-", "/")}/${id}.gz`;
@@ -118,9 +121,10 @@ export class ResponseUploader implements ResponseSink {
 
   private async upload({ key, response }: Upload): Promise<void> {
     try {
+      // A plain .gz file: with Content-Encoding: gzip, browsers would unpack the download but keep the .gz name.
       await this.storage.put(key, await gzip(response.body()), {
-        contentEncoding: "gzip",
-        ...(response.contentType ? { contentType: response.contentType } : {}),
+        contentType: "application/gzip",
+        ...(response.contentType ? { userMetadata: { [UPSTREAM_CONTENT_TYPE]: response.contentType } } : {}),
       });
     } catch (error) {
       this.options.log(`responses: storing ${key} (${response.url}) failed: ${(error as Error).message}`);

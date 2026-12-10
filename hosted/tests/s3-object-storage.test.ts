@@ -15,9 +15,9 @@ describe("S3ObjectStorage", () => {
   it("puts the body in its bucket with the given metadata", async () => {
     s3.on(PutObjectCommand).resolves({});
     const body = Buffer.from("gz");
-    await new S3ObjectStorage(new S3Client({ region: "us-east-2" }), "responses").put("a/b.gz", body, { contentType: "text/csv", contentEncoding: "gzip" });
+    await new S3ObjectStorage(new S3Client({ region: "us-east-2" }), "responses").put("a/b.gz", body, { contentType: "application/gzip", userMetadata: { "upstream-content-type": "text/csv" } });
     expect(s3.commandCalls(PutObjectCommand)[0].args[0].input).toEqual({
-      Bucket: "responses", Key: "a/b.gz", Body: body, ContentType: "text/csv", ContentEncoding: "gzip",
+      Bucket: "responses", Key: "a/b.gz", Body: body, ContentType: "application/gzip", Metadata: { "upstream-content-type": "text/csv" },
     });
   });
 

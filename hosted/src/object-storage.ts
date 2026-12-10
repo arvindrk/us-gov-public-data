@@ -6,8 +6,8 @@
 export interface ObjectMetadata {
   /** The stored object's Content-Type. */
   contentType?: string;
-  /** The stored object's Content-Encoding (e.g. "gzip" when the body is compressed). */
-  contentEncoding?: string;
+  /** User-defined metadata kept with the object (S3: x-amz-meta-*). ASCII names and values; never secrets. */
+  userMetadata?: Record<string, string>;
 }
 
 export interface ObjectStorage {

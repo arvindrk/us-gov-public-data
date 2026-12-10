@@ -48,7 +48,7 @@ describe("ResponseUploader", () => {
     expect(key).toMatch(/^responses\/2026\/12\/09\/[0-9a-f-]{36}\.gz$/);
     expect(body).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(pending).toHaveLength(1));
-    expect(pending[0]).toMatchObject({ key, metadata: { contentType: "application/json", contentEncoding: "gzip" } });
+    expect(pending[0]).toMatchObject({ key, metadata: { contentType: "application/gzip", userMetadata: { "upstream-content-type": "application/json" } } });
     expect(gunzipSync(pending[0].body).toString()).toBe('{"key":"[redacted]"}');
   });
 

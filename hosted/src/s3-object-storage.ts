@@ -56,7 +56,7 @@ export class S3ObjectStorage implements ObjectStorage {
       Key: key,
       Body: body,
       ...(metadata.contentType ? { ContentType: metadata.contentType } : {}),
-      ...(metadata.contentEncoding ? { ContentEncoding: metadata.contentEncoding } : {}),
+      ...(metadata.userMetadata ? { Metadata: metadata.userMetadata } : {}),
     }));
   }
 }
