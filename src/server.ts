@@ -45,6 +45,7 @@ import { filterPrompts } from "./server/prompt-filter.js";
 import { buildAnalysisPrompts } from "./server/prompts.js";
 import { modulesWithReference, referenceUri, renderReference } from "./server/reference-resources.js";
 import { maxResponseBytes } from "./server/response-budget.js";
+import { runInSandbox } from "./server/sandbox-pool.js";
 import { serveTool, traceTool } from "./server/serve-tool.js";
 import { CallerRateLimiter, rateLimitsFromEnv } from "./server/rate-limit.js";
 import { readServerListing, registerPublicPages } from "./server/public-pages.js";
@@ -56,7 +57,6 @@ import { diskCachePath } from "./shared/client.js";
 import { configuredEnv } from "./shared/env.js";
 import { setSdkLogger } from "./shared/log.js";
 import { responseSink } from "./shared/response-sink.js";
-import { executeInSandbox } from "./shared/sandbox.js";
 import { withSpan } from "./shared/tracing.js";
 import { DOMAINS, authEnvVars, requiresKey, type ApiModule } from "./shared/types.js";
 import { PACKAGE_VERSION, SERVER_COMMIT } from "./shared/version.js";
@@ -389,8 +389,9 @@ if (database) server.addTool(trackedTool(feedbackTool({ query: database.query, s
 
 // ─── Code mode tool ──────────────────────────────────────────────────
 
-// Scripts run on the server's main thread, so on a public server each one is
-// kept short and each caller gets fewer of them than of plain tool calls.
+// Scripts run in worker threads but each still occupies a CPU core, so on a
+// public server each one is kept short and each caller gets fewer of them than
+// of plain tool calls.
 const CODE_MODE_PUBLIC_TIMEOUT_MS = 2_000;
 const codeModeLimiter = publicMode ? new CallerRateLimiter({ perMinute: 10, perDay: 300 }) : undefined;
 
@@ -460,7 +461,7 @@ server.addTool(trackedTool({
 
     // Execute script in sandbox
     const { stdout, beforeBytes, afterBytes, reductionPct, error, outputLimitExceeded } = await withSpan("code_mode.sandbox", {}, async span => {
-      const run = await executeInSandbox(rawResult, code, publicMode ? { timeoutMs: CODE_MODE_PUBLIC_TIMEOUT_MS } : {});
+      const run = await runInSandbox(rawResult, code, publicMode ? { timeoutMs: CODE_MODE_PUBLIC_TIMEOUT_MS } : {});
       span.setAttribute("govdata.response.bytes", run.beforeBytes);
       return run;
     });

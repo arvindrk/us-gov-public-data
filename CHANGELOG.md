@@ -23,6 +23,10 @@ This file lists what upgrading requires.
 - **SDK:** upstream failures throw `UpstreamError` (with the HTTP `status`, exported from
   `us-gov-public-data/client`), including invalid JSON, which used to be a `SyntaxError`. A deterministic rejection is remembered for 5 minutes instead of being resent.
 
+- **Code mode** scripts run in a pool of worker threads (`piscina`, a new dependency), so a long script no
+  longer blocks the server's other requests. The server starts one worker at launch and adds more, up to one
+  per CPU, while scripts run.
+
 ## 0.0.4
 
 Nothing changes for stdio, local HTTP or bearer-token setups. New and changed:
