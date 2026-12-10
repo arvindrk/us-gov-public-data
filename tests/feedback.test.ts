@@ -33,7 +33,7 @@ function fakeDatabase(fail = false) {
 
 describe("buildFeedbackRecord", () => {
   it("trims text, empties blank optional fields, and adds the caller and client", () => {
-    expect(buildFeedbackRecord(input, ctx, "1.2.3")).toMatchObject({
+    expect(buildFeedbackRecord(input, ctx, "1.2.3", "abc1234")).toMatchObject({
       kind: "missing_data",
       summary: "County unemployment by month",
       details: "Needed LAUS county series.",
@@ -46,12 +46,13 @@ describe("buildFeedbackRecord", () => {
       client_version: "0.9",
       session_id: "s-1",
       server_version: "1.2.3",
+      server_commit: "abc1234",
     });
   });
 
   it("writes every record field, and only columns the migration creates", () => {
     expect([...FEEDBACK_COLUMNS].sort()).toEqual(Object.keys(buildFeedbackRecord(input, ctx, "1")).sort());
-    const created = migrationColumns("002_feedback.sql");
+    const created = [...migrationColumns("002_feedback.sql"), ...migrationColumns("004_server_commit.sql")];
     expect(FEEDBACK_COLUMNS.filter(c => !created.includes(c))).toEqual([]);
     // The rest take their defaults.
     expect(created.filter(c => !(FEEDBACK_COLUMNS as readonly string[]).includes(c))).toEqual(["id", "created_at", "status"]);

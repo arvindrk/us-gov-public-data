@@ -4,7 +4,7 @@
 
 import { readFileSync } from "node:fs";
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { PACKAGE_VERSION, USER_AGENT } from "../src/shared/version.js";
+import { PACKAGE_VERSION, SERVER_COMMIT, USER_AGENT } from "../src/shared/version.js";
 
 const pkgVersion = (JSON.parse(readFileSync("package.json", "utf-8")) as { version: string }).version;
 
@@ -46,5 +46,26 @@ describe("package version", () => {
     const agents = captureUserAgents();
     await (await import("../src/apis/sec/sdk.js")).getCompanyFacts("320193").catch(() => {});
     expect(agents[0]).toBe(`us-gov-public-data/${pkgVersion} (analyst@agency.test)`);
+  });
+});
+
+describe("server commit", () => {
+  const load = async (value: string) => {
+    vi.stubEnv("SERVER_COMMIT", value);
+    return (await import("../src/shared/version.js")).SERVER_COMMIT;
+  };
+
+  it("is null outside a deployed image", () => {
+    expect(SERVER_COMMIT).toBeNull();
+  });
+
+  it("reads a commit hash from SERVER_COMMIT", async () => {
+    expect(await load("0123456789abcdef0123456789abcdef01234567")).toBe("0123456789abcdef0123456789abcdef01234567");
+  });
+
+  it("ignores values that aren't a commit hash", async () => {
+    expect(await load("")).toBeNull();
+    vi.resetModules();
+    expect(await load("main; DROP TABLE")).toBeNull();
   });
 });

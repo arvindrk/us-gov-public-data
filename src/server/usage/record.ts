@@ -3,7 +3,7 @@
  * the call finishes. Pure: no I/O, so it is tested without a database.
  *
  * Field names are the `tool_calls` column names (migrations/001_tool_calls.sql
- * and 003_error_kind.sql).
+ * 003_error_kind.sql and 004_server_commit.sql).
  */
 
 import { contextColumns, type ContextColumns, type ToolCallContext } from "../context-columns.js";
@@ -35,6 +35,7 @@ export interface ToolCallRecord extends ContextColumns {
   transport: string;
   tool_mode: string;
   server_version: string;
+  server_commit: string | null;
 }
 
 /** Columns written for each record, in table order. */
@@ -44,7 +45,7 @@ export const TOOL_CALL_COLUMNS = [
   "response_bytes", "truncated", "upstream_requests", "cache_hits", "sources",
   "ip", "user_agent", "country", "region", "region_code", "city", "postal_code", "timezone", "continent",
   "latitude", "longitude", "client_name", "client_version", "session_id", "request_id",
-  "transport", "tool_mode", "server_version",
+  "transport", "tool_mode", "server_version", "server_commit",
 ] as const satisfies readonly (keyof ToolCallRecord)[];
 
 export const MAX_ERROR_MESSAGE_LENGTH = 2000;
@@ -66,6 +67,7 @@ export interface ServerFacts {
   transport: string;
   toolMode: string;
   serverVersion: string;
+  serverCommit: string | null;
   /** Module that owns a tool name, or null for server tools. */
   moduleOf: (toolName: string) => string | null;
 }
@@ -127,5 +129,6 @@ export function buildToolCallRecord(call: ToolCallObservation, server: ServerFac
     transport: server.transport,
     tool_mode: server.toolMode,
     server_version: server.serverVersion,
+    server_commit: server.serverCommit,
   };
 }
