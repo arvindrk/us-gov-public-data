@@ -7,6 +7,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { MAX_REJECTIONS, REJECTION_TTL_MS, createClient, qp, type ClientConfig } from "../src/shared/client.js";
 import { MissingCredentialsError } from "../src/shared/errors.js";
+import { sdkLog, setSdkLogger } from "../src/shared/log.js";
 import { trackSources } from "../src/shared/request-context.js";
 
 afterEach(() => {
@@ -142,6 +143,26 @@ describe("errors and retries", () => {
     const calls = stubFetch({ status: 502, body: "bad gateway" }, new TypeError("fetch failed"), { body: { ok: true } });
     await expect(client().get("/flaky")).resolves.toEqual({ ok: true });
     expect(calls).toHaveLength(3);
+  });
+
+  it("reports each retry to the SDK logger with the API name, never the URL", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const previous = sdkLog();
+    const warn = vi.fn();
+    setSdkLogger({ warn, info: vi.fn() });
+    try {
+      vi.stubEnv("CORE_TEST_RETRY_KEY", "retry-secret-123");
+      stubFetch({ status: 502, body: "bad gateway" }, { body: { ok: true } });
+      const auth = { type: "query" as const, envParams: { key: "CORE_TEST_RETRY_KEY" } };
+      await client({ auth, name: "retrying" }).get("/flaky");
+    } finally {
+      setSdkLogger(previous);
+    }
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      { api: "retrying", status: 502, delayMs: 500, attempt: 1, maxRetries: 2 },
+      "retrying: HTTP 502, retry in 500ms (1/2)",
+    );
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("retry-secret-123");
   });
 
   it("surfaces the last retryable response once retries run out", async () => {

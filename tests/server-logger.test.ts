@@ -1,47 +1,73 @@
 /**
- * Server logger: nothing may reach stdout (the stdio JSON-RPC channel).
+ * Server logger: JSON lines on stderr; FastMCP's console-style calls map onto it.
+ * That nothing reaches stdout is covered end to end in e2e/stdout.test.ts.
  */
 
-import { describe, it, expect, vi, afterEach } from "vitest";
-import { createServerLogger } from "../src/server/logger.js";
+import { describe, it, expect } from "vitest";
+import { createLogger, fastMCPLogger } from "../src/server/logger.js";
 
-afterEach(() => vi.restoreAllMocks());
+function capture(env: Record<string, string | undefined> = {}) {
+  const lines: Record<string, unknown>[] = [];
+  const logger = createLogger(env, { write: line => { lines.push(JSON.parse(line)); } });
+  return { logger, lines };
+}
 
-describe("createServerLogger", () => {
-  it("routes every level through console.error, never the stdout console methods", () => {
-    const toStdout = [
-      vi.spyOn(console, "log").mockImplementation(() => {}),
-      vi.spyOn(console, "info").mockImplementation(() => {}),
-      vi.spyOn(console, "debug").mockImplementation(() => {}),
-    ];
-    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
-    const logger = createServerLogger({ DEBUG_MCP: "1" });
-
-    logger.debug("[FastMCP debug] listRoots method not supported by client");
-    logger.info("[FastMCP info] server ping failed");
-    logger.log("log");
-    logger.warn("warn");
-    logger.error("error");
-
-    for (const spy of toStdout) expect(spy).not.toHaveBeenCalled();
-    expect(stderr).toHaveBeenCalledTimes(5);
+describe("createLogger", () => {
+  it("writes one JSON object per line with a level label, an ISO time and no pid or hostname", () => {
+    const { logger, lines } = capture();
+    logger.warn({ api: "FRED" }, "retrying");
+    expect(lines).toEqual([{ level: "warn", time: expect.stringMatching(/^\d{4}-\d\d-\d\dT/), api: "FRED", msg: "retrying" }]);
   });
 
   it("drops debug output unless DEBUG or DEBUG_MCP is set", () => {
-    const write = vi.fn();
-    createServerLogger({}, write).debug("quiet");
-    expect(write).not.toHaveBeenCalled();
+    const quiet = capture();
+    quiet.logger.debug("quiet");
+    expect(quiet.lines).toEqual([]);
 
-    createServerLogger({ DEBUG: "1" }, write).debug("loud");
-    expect(write).toHaveBeenCalledWith("loud");
+    for (const env of [{ DEBUG: "1" }, { DEBUG_MCP: "1" }]) {
+      const loud = capture(env);
+      loud.logger.debug("loud");
+      expect(loud.lines).toMatchObject([{ level: "debug", msg: "loud" }]);
+    }
+  });
+});
+
+describe("fastMCPLogger", () => {
+  it("maps every FastMCP level, joining arguments like console does", () => {
+    const { logger, lines } = capture({ DEBUG_MCP: "1" });
+    const fastmcp = fastMCPLogger(logger);
+
+    fastmcp.debug("[FastMCP debug] listRoots method not supported by client");
+    fastmcp.info("[FastMCP info]", "server ping failed");
+    fastmcp.log("log", 2);
+    fastmcp.warn("warn");
+    fastmcp.error("error");
+
+    expect(lines.map(l => [l.level, l.msg])).toEqual([
+      ["debug", "[FastMCP debug] listRoots method not supported by client"],
+      ["info", "[FastMCP info] server ping failed"],
+      ["info", "log 2"],
+      ["warn", "warn"],
+      ["error", "error"],
+    ]);
+  });
+
+  it("keeps an Error argument's message and stack in err", () => {
+    const { logger, lines } = capture();
+    fastMCPLogger(logger).error("[FastMCP error] session setup failed", new Error("boom"));
+    expect(lines).toMatchObject([{
+      level: "error",
+      msg: "[FastMCP error] session setup failed",
+      err: { type: "Error", message: "boom", stack: expect.stringContaining("boom") },
+    }]);
   });
 
   it("suppresses the harmless client-capabilities warning only", () => {
-    const write = vi.fn();
-    const logger = createServerLogger({}, write);
-    logger.warn("[FastMCP warning] could not infer client capabilities after 10 attempts.");
-    expect(write).not.toHaveBeenCalled();
-    logger.warn("something else");
-    expect(write).toHaveBeenCalledWith("something else");
+    const { logger, lines } = capture();
+    const fastmcp = fastMCPLogger(logger);
+    fastmcp.warn("[FastMCP warning] could not infer client capabilities after 10 attempts.");
+    expect(lines).toEqual([]);
+    fastmcp.warn("something else");
+    expect(lines).toMatchObject([{ msg: "something else" }]);
   });
 });

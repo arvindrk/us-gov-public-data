@@ -9,6 +9,7 @@ import { z } from "zod";
 import type { ToolCallContext } from "../context-columns.js";
 import type { Query } from "../database.js";
 import type { ServerSession } from "../http-auth.js";
+import { log as serverLog } from "../logger.js";
 import { CallerRateLimiter, type RateLimits } from "../rate-limit.js";
 import { REPOSITORY_URL } from "../../shared/version.js";
 import { FEEDBACK_KINDS, buildFeedbackRecord } from "./record.js";
@@ -44,7 +45,7 @@ export interface FeedbackToolOptions {
 }
 
 export function feedbackTool({
-  query, serverVersion, serverCommit = null, limiter = new CallerRateLimiter(FEEDBACK_RATE_LIMITS), log = console.error,
+  query, serverVersion, serverCommit = null, limiter = new CallerRateLimiter(FEEDBACK_RATE_LIMITS), log = message => serverLog.error(message),
 }: FeedbackToolOptions): Tool<ServerSession, typeof feedbackParameters> {
   return {
     name: FEEDBACK_TOOL_NAME,
