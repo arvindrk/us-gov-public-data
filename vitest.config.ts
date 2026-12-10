@@ -2,7 +2,7 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    include: ["tests/**/*.test.ts"],
+    include: ["tests/**/*.test.ts", "hosted/tests/**/*.test.ts"],
     exclude: ["tests/**/*.smoke.test.ts"],
     setupFiles: ["tests/setup/isolate-cache.ts"],
     testTimeout: 10000,

@@ -12,6 +12,7 @@
  *   - Auth via query param, header, or request body
  *   - Remembers deterministic rejections for a few minutes instead of resending them
  *   - Every request, failed ones included, is recorded as a source
+ *   - Response bodies go to the response sink, when the server registers one
  */
 
 import { CacheStore, DiskCache, resolveCacheRoot } from "./disk-cache.js";
@@ -19,6 +20,7 @@ import { MissingCredentialsError, UpstreamError } from "./errors.js";
 import { sdkLog } from "./log.js";
 import { recordSource, type SourceRecord } from "./request-context.js";
 import { redactSecrets } from "./redact.js";
+import { responseSink } from "./response-sink.js";
 import { withSpan } from "./tracing.js";
 
 export { InvalidRequestError, MissingCredentialsError, UpstreamError } from "./errors.js";
@@ -343,13 +345,12 @@ async function fetchRetry(
   throw lastErr ?? new UpstreamError(`${name}: request exceeded the ${Math.round(deadlineMs / 1000)}s deadline`);
 }
 
-/** Read a response body, turning a mid-body timeout into a clear error. */
-async function readBody(res: Response, kind: "text" | "json", name: string): Promise<unknown> {
+/** Read a response body as text, turning a mid-body timeout into a clear error. */
+async function readBody(res: Response, name: string): Promise<string> {
   try {
-    return kind === "json" ? await res.json() : await res.text();
+    return await res.text();
   } catch (e) {
     if (isTimeoutError(e)) throw new UpstreamError(`${name}: timed out while reading the response body`, undefined, { cause: e });
-    if (kind === "json" && e instanceof SyntaxError) throw invalidJson(name, res.status, e);
     throw e;
   }
 }
@@ -363,6 +364,9 @@ function invalidJson(name: string, status: number, cause: SyntaxError): Upstream
 function isDeterministicRejection(error: unknown): error is UpstreamError {
   return error instanceof UpstreamError && !error.transient && error.status !== 401 && error.status !== 403;
 }
+
+/** What a source records about its stored body. */
+type StoredResponse = Pick<SourceRecord, "responseBytes" | "responseKey">;
 
 /** Truncate body text to a manageable size for inclusion in error messages. */
 function truncateBody(body: string, max = 300): string {
@@ -460,6 +464,30 @@ export function createClient(config: ClientConfig): ApiClient {
   }
 
   /**
+   * Hands the body to the response sink, if one is registered. Redaction is
+   * left to the sink, which runs it after the tool call has its result.
+   */
+  function storeResponse(url: string, res: Response, body: string): StoredResponse {
+    const sink = responseSink();
+    if (!sink) return {};
+    const responseBytes = Buffer.byteLength(body);
+    const secrets = secretValues();
+    try {
+      const responseKey = sink.capture({
+        url,
+        fetchedAt: Date.now(),
+        contentType: res.headers.get("content-type"),
+        bytes: responseBytes,
+        body: () => redactSecrets(body, secrets),
+      });
+      return responseKey ? { responseBytes, responseKey } : { responseBytes };
+    } catch (error) {
+      sdkLog().warn({ api: name, err: error }, `${name}: the response sink failed: ${(error as Error).message}`);
+      return { responseBytes };
+    }
+  }
+
+  /**
    * Like send(), with this client's credentials removed from any error: some
    * APIs echo the request URL, key included, in their error responses.
    */
@@ -492,10 +520,8 @@ export function createClient(config: ClientConfig): ApiClient {
   }
 
   /** The response's data, or the error it carries (HTTP status, invalid JSON, checkError). */
-  async function readResult(res: Response, responseType: "json" | "text"): Promise<unknown> {
+  function responseData(res: Response, body: string, responseType: "json" | "text"): unknown {
     if (!res.ok) {
-      const body = String(await readBody(res, "text", name).catch(() => ""));
-
       // Friendly error for auth failures when no credentials are configured
       if ((res.status === 401 || res.status === 403) && auth && !hasAuth()) {
         const envVars = Object.values(auth.envParams).join(", ");
@@ -508,24 +534,19 @@ export function createClient(config: ClientConfig): ApiClient {
       throw new UpstreamError(`${name}: HTTP ${res.status} — ${truncateBody(body || res.statusText)}`, res.status);
     }
 
-    if (responseType === "text") return readBody(res, "text", name);
+    if (responseType === "text") return body;
 
     let data: unknown;
-    if (emptyBodyAsNull) {
-      // DOL returns a bare 204 when a filter matches nothing. Treat that, or
-      // any successful empty body, as no rows rather than a JSON parse error.
-      const raw = (await readBody(res, "text", name)) as string;
-      if (res.status === 204 || raw.trim() === "") {
-        data = null;
-      } else {
-        try {
-          data = JSON.parse(raw);
-        } catch (e) {
-          throw invalidJson(name, res.status, e as SyntaxError);
-        }
-      }
+    // DOL returns a bare 204 when a filter matches nothing. With emptyBodyAsNull, treat
+    // that, or any successful empty body, as no rows rather than a JSON parse error.
+    if (emptyBodyAsNull && (res.status === 204 || body.trim() === "")) {
+      data = null;
     } else {
-      data = await readBody(res, "json", name);
+      try {
+        data = JSON.parse(body);
+      } catch (e) {
+        throw invalidJson(name, res.status, e as SyntaxError);
+      }
     }
 
     // Check for API-level errors in body
@@ -570,19 +591,23 @@ export function createClient(config: ClientConfig): ApiClient {
     const started = Date.now();
     const sent = { count: 0 };
     let status: number | undefined;
+    let stored: StoredResponse = {};
     try {
       const res = await fetchRetry(url, init, timeoutMs, limiter, name, configMaxRetries, deadlineMs, sent);
       status = res.status;
-      const data = await readResult(res, responseType);
+      // An error body is only error text: a failure to read it shouldn't hide the HTTP status.
+      const body = res.ok ? await readBody(res, name) : await readBody(res, name).catch(() => "");
+      stored = storeResponse(target.url, res, body);
+      const data = responseData(res, body, responseType);
       const fetchedAt = Date.now();
       withSpan("cache.set", { "govdata.api": name }, () => cache.set(cacheKey, data, fetchedAt));
-      recordSource({ ...target, fetchedAt, cached: false, status, attempts: sent.count, durationMs: fetchedAt - started });
+      recordSource({ ...target, fetchedAt, cached: false, status, attempts: sent.count, durationMs: fetchedAt - started, ...stored });
       return data as T;
     } catch (error) {
       const fetchedAt = Date.now();
       const message = redactSecrets(error instanceof Error ? error.message : String(error), secretValues());
       const source: SourceRecord = {
-        ...target, fetchedAt, cached: false, status, attempts: sent.count, durationMs: fetchedAt - started,
+        ...target, fetchedAt, cached: false, status, attempts: sent.count, durationMs: fetchedAt - started, ...stored,
         error: message.length > MAX_SOURCE_ERROR_LENGTH ? `${message.slice(0, MAX_SOURCE_ERROR_LENGTH)}…` : message,
       };
       recordSource(source);

@@ -55,6 +55,7 @@ import { ToolCallError, wrapError } from "./server/errors.js";
 import { diskCachePath } from "./shared/client.js";
 import { configuredEnv } from "./shared/env.js";
 import { setSdkLogger } from "./shared/log.js";
+import { responseSink } from "./shared/response-sink.js";
 import { executeInSandbox } from "./shared/sandbox.js";
 import { withSpan } from "./shared/tracing.js";
 import { DOMAINS, authEnvVars, requiresKey, type ApiModule } from "./shared/types.js";
@@ -617,12 +618,16 @@ if (transport === "httpStream") {
   const cacheDir = diskCachePath();
   if (cacheDir) log.info(`Response cache: ${cacheDir}`);
   else log.warn("\u26A0 Response cache: memory only (no private cache directory could be created)");
-  if (database && usageSink) {
-    log.info("Usage logging and submit_feedback: on (Postgres)");
-    // Docker stops containers with SIGTERM: write the buffered records before exiting.
+  if (database && usageSink) log.info("Usage logging and submit_feedback: on (Postgres)");
+  const responses = responseSink();
+  if (usageSink || responses) {
+    // Docker stops containers with SIGTERM: write the buffered records and queued responses before exiting.
     for (const signal of ["SIGTERM", "SIGINT"] as const) {
       process.once(signal, () => {
-        void usageSink.close().then(() => database.close()).finally(() => process.exit(0));
+        void Promise.allSettled([
+          usageSink?.close().then(() => database?.close()),
+          responses?.close(),
+        ]).finally(() => process.exit(0));
       });
     }
   }

@@ -7,7 +7,8 @@ repository.
 ```
 MCP client → Cloudflare → Tunnel → host: cloudflared ─▶ app (no published ports)
                                          │               ├─ cache: Docker volume
-                                         │               └─ usage + feedback → Postgres
+                                         │               ├─ usage + feedback → Postgres
+                                         │               └─ upstream responses → object storage
 merge to main → CI passes → Actions: build image → GHCR
                           AWS sign-in (OIDC) → Systems Manager → host runs start.sh
 ```
@@ -43,11 +44,31 @@ One parameter per setting under `/<parameter-path>/`, named like the environment
 
 - `MCP_PUBLIC` = `1`
 - `DATABASE_URL`, for usage logging and feedback (optional)
+- `UPSTREAM_RESPONSES_BUCKET`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_ACCESS_KEY_ID` and
+  `AWS_SECRET_ACCESS_KEY`, to store every upstream response body (optional; see below)
 - `TUNNEL_TOKEN`, from step 3 (given only to `cloudflared`, never to the app)
 - the API keys you want to serve (see [`.env.example`](../.env.example))
 - `OTEL_EXPORTER_OTLP_ENDPOINT`, to export traces and metrics over OTLP (optional; off when unset). The
   standard `OTEL_*` variables configure the rest, for example `OTEL_EXPORTER_OTLP_HEADERS` (a `SecureString`)
   for the backend's credentials
+
+#### Upstream response storage
+
+With all five settings, every response body the server fetches is gzipped and stored in the bucket as
+`responses/YYYY/MM/DD/<uuid>.gz` (UTC) after the tool call has returned. Each is a plain gzip file
+(`Content-Type: application/gzip`), so downloads open as `.gz`; the upstream `Content-Type` is kept in the
+object's `upstream-content-type` metadata. Its key is in the call's `tool_calls.sources[].responseKey`. API keys are removed
+from bodies first. Objects never expire; the date prefix lets you add a retention rule later.
+
+Any S3-compatible storage works. With [Neon Object Storage](https://neon.com/docs/storage/overview): create a
+private bucket on the production branch, and a credential on that branch with only the `storage:write` scope.
+The four `AWS_*` settings are the ones Neon's connection details give: the branch's S3 endpoint, its region (for
+example `us-east-2`), the credential's token ID and its secret. Use `SecureString` for the secret. They reach only
+the S3 client, so the host's own AWS role is never used for storage.
+
+Uploads run four at a time from a queue of at most 64 MB of bodies. When the queue is full, responses are dropped,
+and failed uploads are logged and dropped; neither affects tool calls. On shutdown the server waits up to 8 seconds
+for the queue to drain.
 
 ### 3. Cloudflare Tunnel
 

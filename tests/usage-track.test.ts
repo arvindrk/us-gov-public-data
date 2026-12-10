@@ -22,6 +22,9 @@ function tracking(record: (row: ToolCallRecord) => void = () => {}): UsageTracki
   };
 }
 
+/** Rows are built after the call returns: wait for that turn of the event loop. */
+const recorded = () => new Promise(resolve => setImmediate(resolve));
+
 const source = { url: "https://api.stlouisfed.org/x", method: "GET" as const, fetchedAt: 1, cached: true };
 const ctx = {
   session: { authenticated: true as const, caller: { ip: "203.0.113.7" } as never },
@@ -37,6 +40,8 @@ describe("trackUsage", () => {
     // The data tool path: serveTool tracks sources too, and both must see them.
     const served = trackUsage(serveTool(tool, 0), usage);
     await expect(served.execute({ q: "gdp" }, ctx)).resolves.toBe("ok");
+    expect(usage.rows).toHaveLength(0);
+    await recorded();
     expect(usage.rows).toHaveLength(1);
     expect(usage.rows[0]).toMatchObject({
       tool_name: "fred_search", args: { q: "gdp" }, status: "ok", upstream_requests: 1, cache_hits: 1,
@@ -49,6 +54,7 @@ describe("trackUsage", () => {
     const failure = new Error("upstream 503");
     const tool = { name: "fred_search", execute: async (_args: unknown, _ctx?: unknown) => { throw failure; } };
     await expect(trackUsage(tool, usage).execute({}, ctx)).rejects.toBe(failure);
+    await recorded();
     expect(usage.rows[0]).toMatchObject({ status: "error", error_message: "upstream 503" });
   });
 
@@ -57,6 +63,7 @@ describe("trackUsage", () => {
     const usage = { ...tracking(() => { throw new Error("buffer exploded"); }), log };
     const tool = { name: "fred_search", execute: async (_args: unknown, _ctx?: unknown) => "ok" };
     await expect(trackUsage(tool, usage).execute({}, undefined)).resolves.toBe("ok");
+    await recorded();
     expect(log).toHaveBeenCalledWith("usage: could not record fred_search: buffer exploded");
   });
 });
@@ -84,6 +91,7 @@ describe("schema rejections", () => {
       "limit: Too big: expected number to be <=100. Please check the parameter types and values according to the tool's schema.",
     );
     expect(tool.execute).not.toHaveBeenCalled();
+    await recorded();
     expect(usage.rows[0]).toMatchObject({ status: "error", error_kind: "invalid_args", args: { limit: 500 }, upstream_requests: 0, ip: "203.0.113.7" });
   });
 
@@ -91,6 +99,7 @@ describe("schema rejections", () => {
     const usage = tracking();
     await expect(callLikeFastMcp(trackUsage(tool, usage), { series_id: "GDP" })).resolves.toBe("ok");
     expect(tool.execute).toHaveBeenCalledWith({ series_id: "GDP", limit: 10 }, ctx);
+    await recorded();
     expect(usage.rows[0]).toMatchObject({ status: "ok", args: { series_id: "GDP", limit: 10 } });
   });
 

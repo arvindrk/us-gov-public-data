@@ -26,6 +26,8 @@ here. See [Your rights](#your-rights) for how to make a request.
   one-line summary of the result, and whether the result was shortened
 - Which public government APIs were queried, and for each request whether a cached answer was used, its
   HTTP status, any error it returned, how many attempts it took and how long
+- What those APIs answered: each response body, with API keys removed, kept in object storage and linked to
+  the tool call
 
 **When a request is turned away for exceeding the rate limit:** the same caller information below, the time
 and the limit that was reached, at most once a minute per IP address. No tool or arguments are recorded,
@@ -66,7 +68,7 @@ for your records to be deleted at any time (see below).
 ## Who it is shared with
 
 Nobody, beyond the service providers that run the hosted server: a hosting provider, a network and content
-delivery provider, and a database provider. They process the data on the maintainer's behalf. Data is
+delivery provider, and a database and object storage provider. They process the data on the maintainer's behalf. Data is
 processed in the United States. It is not sold or used for advertising.
 
 ## Your rights
