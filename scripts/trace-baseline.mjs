@@ -27,7 +27,9 @@ const JAEGER = process.env.JAEGER_URL ?? "http://127.0.0.1:16686";
 const OTLP = process.env.OTEL_EXPORTER_OTLP_ENDPOINT ?? "http://127.0.0.1:4318";
 const SERVICE = `us-gov-public-data-baseline-${Date.now()}`;
 
-/** Each scenario's arguments for run i; distinct per run so every first call misses the cache. */
+const CONDITIONS = ["asthma", "diabetes", "glaucoma", "migraine", "psoriasis", "anemia", "gout", "lupus", "malaria", "sepsis"];
+
+/** Each scenario's arguments for run i (and an optional pause before each cold call); distinct per run so every first call misses the cache. */
 const SCENARIOS = [
   { label: "single request", tool: "usgs_earthquake_count", args: i => ({ minmagnitude: 4 + i / 10 }) },
   { label: "NIH fan-out (6 serial requests, 1/s limit)", tool: "nih_projects_by_agency", args: i => ({ fiscal_year: 2015 + (i % 10), agencies: ["NCI", "NIAID", "NHLBI", "NIGMS", "NIA", "NIMH"] }) },
@@ -42,6 +44,8 @@ const SCENARIOS = [
   },
   // Over the 150 KB budget, so it is shortened.
   { label: "large result (budget fitting)", tool: "nws_glossary", args: () => ({}) },
+  // Calls seconds apart, as an agent makes them: shows whether the upstream connection is reused.
+  { label: "single request, 10s apart", tool: "clinical_trials_search", args: i => ({ condition: CONDITIONS[i % CONDITIONS.length] }), pauseMs: 10_000 },
 ];
 
 const cacheHome = mkdtempSync(join(tmpdir(), "govdata-baseline-cache-"));
@@ -66,6 +70,7 @@ try {
   for (const cache of ["cold", "warm"]) {
     for (const s of SCENARIOS) {
       for (let i = 0; i < RUNS; i++) {
+        if (cache === "cold" && s.pauseMs) await sleep(s.pauseMs);
         const result = await client.callTool({ name: s.tool, arguments: s.args(i) }, undefined, { timeout: 120_000 });
         if (result.isError) console.error(`${s.tool} (${cache} ${i}): ${result.content?.[0]?.text?.slice(0, 200)}`);
       }

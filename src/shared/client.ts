@@ -7,6 +7,7 @@
  * Features:
  *   - Disk-backed TTL cache (survives MCP server restarts)
  *   - Timeout (30s default)
+ *   - Upstream connections kept open for reuse between calls
  *   - Retry with exponential backoff (429, 502, 503, 504)
  *   - Token-bucket rate limiting
  *   - Auth via query param, header, or request body
@@ -15,6 +16,7 @@
  *   - Response bodies go to the response sink, when the server registers one
  */
 
+import { Agent } from "undici";
 import { CacheStore, DiskCache, resolveCacheRoot } from "./disk-cache.js";
 import { MissingCredentialsError, UpstreamError } from "./errors.js";
 import { sdkLog } from "./log.js";
@@ -230,6 +232,18 @@ export function diskCachePath(): string | null {
 
 const RETRYABLE = [429, 502, 503, 504];
 
+/**
+ * Connections to upstream APIs, shared by every client. Few upstreams advertise
+ * an idle timeout (undici honors those that do), so Node's 4s default would
+ * redo the TLS handshake for calls seconds apart. 60s stays under the shortest
+ * idle timeout observed upstream (65s), so a reused socket isn't one the server
+ * just closed. Passed per request: the SDK leaves the global dispatcher alone.
+ */
+const upstreamAgent = new Agent({ keepAliveTimeout: 60_000 });
+
+/** Node's fetch takes undici's `dispatcher` option, which the DOM RequestInit type doesn't declare. */
+type UpstreamRequestInit = RequestInit & { dispatcher: Agent };
+
 /** Longest Retry-After we'll wait inside a tool call; beyond this we fail fast. */
 export const MAX_RETRY_AFTER_MS = 20_000;
 
@@ -301,7 +315,8 @@ async function fetchRetry(
     if (budget <= 0) break;
     try {
       sent.count++;
-      const res = await fetch(url, { ...init, signal: AbortSignal.timeout(budget) });
+      const attemptInit: UpstreamRequestInit = { ...init, dispatcher: upstreamAgent, signal: AbortSignal.timeout(budget) };
+      const res = await fetch(url, attemptInit);
       if (RETRYABLE.includes(res.status) && attempt < maxRetries) {
         const retryAfterMs = parseRetryAfter(res.headers.get("Retry-After"));
         if (retryAfterMs !== null && retryAfterMs > MAX_RETRY_AFTER_MS) {
