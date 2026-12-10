@@ -4,7 +4,8 @@
  * Each tool call runs inside an AsyncLocalStorage context. The HTTP client
  * records every request in it, failed ones included: the URL without
  * credentials (the same identity used for cache keys), when it was fetched,
- * whether it came from the cache, and how it went. The server adds the
+ * whether it came from the cache, how it went, and where its body was stored
+ * when a response sink keeps bodies (response-sink.ts). The server adds the
  * successful ones to the result's `meta.sources`, so a model can cite where
  * numbers came from, and the usage log keeps them all.
  *
@@ -30,6 +31,10 @@ export interface SourceRecord {
   attempts?: number;
   /** Time spent on the request, retries included. */
   durationMs?: number;
+  /** Size of the response body in UTF-8 bytes. Present only when a response sink is registered. */
+  responseBytes?: number;
+  /** Where the response sink stores the body (response-sink.ts). Absent when it dropped it. */
+  responseKey?: string;
 }
 
 const storage = new AsyncLocalStorage<SourceRecord[][]>();

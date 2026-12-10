@@ -1,7 +1,8 @@
 /**
  * Wraps a tool so every call is recorded as usage, including calls whose
  * arguments fail the tool's schema. The caller always gets the tool's own
- * result or error; recording problems are logged, never thrown.
+ * result or error; recording problems are logged, never thrown. The row is
+ * built after the call returns, so recording adds nothing to its latency.
  */
 
 import type { Caller } from "../caller.js";
@@ -78,15 +79,17 @@ export function trackUsage<T extends { name: string; parameters?: unknown; execu
           return { ok: false, error };
         }
       });
-      record(usage, {
+      const finishedAt = Date.now();
+      // Building the row parses the result; do it after the caller has the result.
+      setImmediate(() => record(usage, {
         toolName: tool.name,
         args: rejection ? rejection.input : args,
         startedAt,
-        finishedAt: Date.now(),
+        finishedAt,
         outcome,
         sources,
         context: ctx,
-      });
+      }));
       if (!outcome.ok) throw outcome.error;
       return outcome.result;
     },

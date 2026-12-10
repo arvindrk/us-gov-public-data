@@ -9,5 +9,5 @@
     "sourceMap": false,
     "types": ["node", "vite/client"]
   },
-  "include": ["src/**/*", "hosted/src/**/*", "tests/**/*", "vitest.config.ts", "vitest.smoke.config.ts"]
+  "include": ["src/**/*", "hosted/src/**/*", "hosted/tests/**/*", "tests/**/*", "vitest.config.ts", "vitest.smoke.config.ts"]
 }

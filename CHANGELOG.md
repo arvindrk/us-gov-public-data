@@ -13,6 +13,9 @@ This file lists what upgrading requires.
   the server (an unknown `--tool-mode`, bad `--modules`, unsafe HTTP settings) stay plain text. stdout is unchanged.
 - **Usage logging:** run `npm run db:migrate` before deploying. Migration `003_error_kind` adds `error_kind`,
   `result_type` and `result_summary` to `tool_calls` and lets `tool_name` be empty (rate-limited requests).
+- **Upstream response storage (public deployment only).** With a bucket configured, the hosted server stores
+  every upstream response body in S3-compatible storage, and usage rows' `sources` gain `responseKey` and
+  `responseBytes`. No database migration. See `deploy/README.md`.
 - **BEA:** `LAST5` and `LAST10` now work on every BEA tool, and malformed years and MNE values are refused
   before the request is sent.
 - **SDK:** upstream failures throw `UpstreamError` (with the HTTP `status`, exported from
