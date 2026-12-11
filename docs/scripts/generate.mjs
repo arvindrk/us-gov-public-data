@@ -393,44 +393,41 @@ layout: home
 title: US Government Public Data MCP Server (Hosted, Free)
 titleTemplate: false
 description: "Free hosted MCP server for ${modules.length} U.S. government data APIs at mcp.us-public-data.org: no install, no keys. ${totalTools} tools for Treasury, FRED, BLS, Census, Congress, FEC, SEC, FDA, CDC and more."
-hero:
+landing:
+  badge: Free and open source
   name: US Government Public Data
   text: Hosted MCP server for U.S. government data
   tagline: "mcp.us-public-data.org · ${modules.length} federal APIs · ${totalTools} tools · No install, no keys"
   actions:
-    - theme: brand
-      text: Connect
+    - text: Connect
       link: /hosted/
-    - theme: alt
-      text: TypeScript SDK
+    - text: TypeScript SDK
       link: /guide/sdk-usage
-    - theme: alt
-      text: Self-host
+    - text: Self-host
       link: /guide/getting-started
-
-features:
-  - icon: '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>'
-    title: Hosted, No Keys
-    details: Point Claude, ChatGPT, Cursor or VS Code at mcp.us-public-data.org/mcp. Free, nothing to install, no API keys.
-    link: /hosted/
-  - icon: '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20h20"/><path d="M5 20V8l7-5 7 5v12"/><path d="M9 20v-4h6v4"/><path d="M9 12h.01"/><path d="M15 12h.01"/></svg>'
-    title: ${modules.length} Government APIs
-    details: Treasury, FRED, Congress, FEC, CDC, FDA, SEC, FBI, EPA, NOAA, and ${modules.length - 10} more — all through a single interface.
-  - icon: '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4"/><path d="m16 12-4 4-4-4"/></svg>'
-    title: Cross-Referenced Automatically
-    details: Ask about a drug and get FDA adverse events, clinical trials, NIH grants, lobbying spend, and congressional activity in one query.
-  - icon: '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m10 12 2 2 4-4"/></svg>'
-    title: ${noKeyApis.length} APIs Need No Key
-    details: Treasury, Federal Register, USAspending, World Bank, CDC, FDA, EPA, and more work instantly. The rest use free keys.
-  - icon: '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>'
-    title: Standalone SDK
-    details: Every API is importable as a typed TypeScript client — no MCP server required. Caching, retry, and rate limiting built in.
-  - icon: '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg>'
-    title: Multiple Transports
-    details: Works via stdio or HTTP Stream with any MCP client — VS Code Copilot, Claude Desktop, Cursor, or your own.
-  - icon: '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v2.343"/><path d="M14 2v6.343"/><path d="M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"/><path d="m6.5 7 .564 2.258A2 2 0 0 0 9.002 11h5.996a2 2 0 0 0 1.938-1.742L17.5 7"/><path d="M4.44 15h15.12a2 2 0 0 1 1.94 2.49l-.9 3.6a2 2 0 0 1-1.94 1.51H5.34a2 2 0 0 1-1.94-1.51l-.9-3.6A2 2 0 0 1 4.44 15Z"/></svg>'
-    title: Selective Loading
-    details: Load only the modules you need for faster startup and smaller tool lists.
+  features:
+    - icon: cloud
+      title: Hosted, No Keys
+      details: Point Claude, ChatGPT, Cursor or VS Code at mcp.us-public-data.org/mcp. Free, nothing to install, no API keys.
+      link: /hosted/
+    - icon: landmark
+      title: ${modules.length} Government APIs
+      details: Treasury, FRED, Congress, FEC, CDC, FDA, SEC, FBI, EPA, NOAA, and ${modules.length - 10} more, all through a single interface.
+    - icon: network
+      title: Cross-Referenced Automatically
+      details: Ask about a drug and get FDA adverse events, clinical trials, NIH grants, lobbying spend, and congressional activity in one query.
+    - icon: file-check
+      title: ${noKeyApis.length} APIs Need No Key
+      details: Treasury, Federal Register, USAspending, World Bank, CDC, FDA, EPA, and more work instantly. The rest use free keys.
+    - icon: package
+      title: Standalone SDK
+      details: Every API is importable as a typed TypeScript client, no MCP server required. Caching, retry, and rate limiting built in.
+    - icon: zap
+      title: Multiple Transports
+      details: Works via stdio or HTTP Stream with any MCP client, including VS Code Copilot, Claude Desktop, Cursor, or your own.
+    - icon: list-filter
+      title: Selective Loading
+      details: Load only the modules you need for faster startup and smaller tool lists.
 ---
 
 ## Showcases

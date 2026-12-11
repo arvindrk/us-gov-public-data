@@ -1,11 +1,13 @@
+import { fileURLToPath } from "node:url";
+import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vitepress";
 import { withMermaid } from "vitepress-plugin-mermaid";
 import typedocSidebar from "../api/typedoc-sidebar.json";
 import { toolsSidebar, dsSidebar } from "../generated-sidebar.json";
 import { buildEnd, jsonLd, SITE_DESCRIPTION, SITE_NAME, SITE_URL, transformPageData } from "./seo";
 
-/** Hosted-server and about pages, shown in both the hosted and guide sidebars. */
-const hostedSidebar = [
+/** The one sidebar every page shares, so navigation never changes shape between sections. */
+const siteSidebar = [
   {
     text: "Hosted Server",
     items: [
@@ -26,7 +28,54 @@ const hostedSidebar = [
       { text: "Privacy", link: "/privacy" },
     ],
   },
+  {
+    text: "Self-host",
+    items: [
+      { text: "Quick Start", link: "/guide/getting-started" },
+      { text: "API Keys", link: "/guide/api-keys" },
+      {
+        text: "Data Sources",
+        link: "/guide/data-sources",
+        collapsed: true,
+        items: dsSidebar,
+      },
+      {
+        text: "All Tools",
+        link: "/guide/tools",
+        collapsed: true,
+        items: toolsSidebar,
+      },
+    ],
+  },
+  {
+    text: "Examples",
+    items: [
+      { text: "MCP Usage", link: "/guide/mcp-usage" },
+      { text: "SDK Usage", link: "/guide/sdk-usage" },
+      { text: "Code Mode", link: "/guide/code-mode" },
+    ],
+  },
+  {
+    text: "Showcases",
+    collapsed: true,
+    items: [
+      { text: "Worst-Case Impact", link: "/guide/worst-case-analysis" },
+      { text: "Best-Case Impact", link: "/guide/best-case-analysis" },
+      { text: "Presidential Scorecard", link: "/guide/presidential-economic-scorecard" },
+      { text: "Deficit Reduction", link: "/guide/deficit-reduction-comparison" },
+    ],
+  },
+  {
+    text: "Developer Guide",
+    items: [
+      { text: "Architecture", link: "/guide/architecture" },
+      { text: "Adding Modules", link: "/guide/adding-modules" },
+    ],
+  },
 ];
+
+/** TypeDoc's sidebar with its top-level groups (the namespace list) opened. */
+const apiSidebar = typedocSidebar.map(group => ({ ...group, collapsed: false }));
 
 export default withMermaid(defineConfig({
   title: SITE_NAME,
@@ -61,6 +110,22 @@ export default withMermaid(defineConfig({
     headers: { level: [2, 3] },
   },
 
+  vite: {
+    plugins: [tailwindcss()],
+    // mermaid imports these CommonJS modules, which the dev server cannot serve unbundled.
+    optimizeDeps: { include: ["fastdom", "fastdom/extensions/fastdom-promised.js"] },
+    resolve: {
+      alias: [
+        { find: "@", replacement: fileURLToPath(new URL("./theme", import.meta.url)) },
+        // Swap in the animated wrapper wherever the default theme loads its search dialog.
+        {
+          find: /^\.\/VPLocalSearchBox\.vue$/,
+          replacement: fileURLToPath(new URL("./theme/components/SearchBox.vue", import.meta.url)),
+        },
+      ],
+    },
+  },
+
   themeConfig: {
     outline: [2, 3],
     logo: undefined,
@@ -91,76 +156,14 @@ export default withMermaid(defineConfig({
     ],
 
     sidebar: {
-      // Top-level pages (FAQ, compare, use cases, privacy).
-      "/": [...hostedSidebar],
-      "/hosted/": [
-        ...hostedSidebar,
-      ],
-      "/guide/": [
-        ...hostedSidebar,
-        {
-          text: "Self-host",
-          items: [
-            { text: "Quick Start", link: "/guide/getting-started" },
-            { text: "API Keys", link: "/guide/api-keys" },
-            {
-              text: "Data Sources",
-              link: "/guide/data-sources",
-              collapsed: true,
-              items: dsSidebar,
-            },
-            {
-              text: "All Tools",
-              link: "/guide/tools",
-              collapsed: true,
-              items: toolsSidebar,
-            },
-          ],
-        },
-        {
-          text: "Examples",
-          items: [
-            { text: "MCP Usage", link: "/guide/mcp-usage" },
-            { text: "SDK Usage", link: "/guide/sdk-usage" },
-            { text: "Code Mode", link: "/guide/code-mode" },
-          ],
-        },
-        {
-          text: "Showcases",
-          collapsed: true,
-          items: [
-            {
-              text: "Worst-Case Impact",
-              link: "/guide/worst-case-analysis",
-            },
-            {
-              text: "Best-Case Impact",
-              link: "/guide/best-case-analysis",
-            },
-            {
-              text: "Presidential Scorecard",
-              link: "/guide/presidential-economic-scorecard",
-            },
-            {
-              text: "Deficit Reduction",
-              link: "/guide/deficit-reduction-comparison",
-            },
-          ],
-        },
-        {
-          text: "Developer Guide",
-          items: [
-            { text: "Architecture", link: "/guide/architecture" },
-            { text: "Adding Modules", link: "/guide/adding-modules" },
-          ],
-        },
-      ],
+      "/": siteSidebar,
       "/api/": [
         {
           text: "SDK API Reference",
           items: [{ text: "Overview", link: "/api/" }],
         },
-        ...typedocSidebar,
+        ...apiSidebar,
+        ...siteSidebar,
       ],
     },
 

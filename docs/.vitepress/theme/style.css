@@ -1,0 +1,226 @@
+/*
+ * Tailwind without preflight: VitePress ships its own reset. Utilities stay
+ * unlayered so they outrank VitePress's unlayered base styles.
+ */
+@layer theme, base;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" source(none);
+@source "./";
+
+@custom-variant dark (&:is(.dark *));
+
+/* shadcn tokens (neutral base). The primary colour is VitePress's brand colour. */
+:root {
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: var(--vp-c-brand-3);
+  --primary-foreground: var(--vp-c-white);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: var(--vp-c-brand-2);
+  /* De-emphasised chart marks: the grey that context series wear beside the primary colour. */
+  --chart-muted: oklch(0.65 0 0);
+}
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --chart-muted: oklch(0.708 0 0);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-brand: var(--vp-c-brand-1);
+  --color-chart-muted: var(--chart-muted);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@theme {
+  --animate-fade-up: fade-up 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+  /* A light that crosses its track quickly, then waits out the rest of the cycle. */
+  --animate-flow: flow 4s linear infinite both;
+
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(0.5rem);
+    }
+  }
+
+  @keyframes flow {
+    from {
+      transform: translateY(-100%);
+    }
+    20%,
+    to {
+      transform: translateY(100%);
+    }
+  }
+}
+
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
+}
+
+/* Faint grid that fades out away from the top of its box. */
+@utility grid-backdrop {
+  background-image:
+    linear-gradient(to right, var(--border) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+  background-size: 3rem 3rem;
+  mask-image: radial-gradient(60% 70% at top, black 20%, transparent 80%);
+}
+
+/* VitePress default theme, repainted with the tokens above. Brand colours are left as shipped. */
+:root {
+  --vp-c-bg: var(--background);
+  --vp-c-bg-alt: oklch(0.985 0 0);
+  --vp-c-bg-elv: var(--popover);
+  --vp-c-bg-soft: var(--muted);
+  --vp-c-text-1: var(--foreground);
+  --vp-c-text-2: oklch(0.439 0 0);
+  --vp-c-text-3: var(--muted-foreground);
+  --vp-c-divider: var(--border);
+  --vp-c-gutter: var(--border);
+  --vp-c-border: oklch(0.87 0 0);
+  --vp-c-default-1: oklch(0.87 0 0);
+  --vp-c-default-2: oklch(0.922 0 0);
+  --vp-c-default-3: oklch(0.97 0 0);
+  --vp-c-default-soft: oklch(0.556 0 0 / 12%);
+}
+
+.dark {
+  --vp-c-bg-alt: oklch(0.205 0 0);
+  --vp-c-text-2: oklch(0.708 0 0);
+  --vp-c-text-3: oklch(0.6 0 0);
+  --vp-c-border: var(--input);
+  --vp-c-default-1: oklch(0.439 0 0);
+  --vp-c-default-2: oklch(0.371 0 0);
+  --vp-c-default-3: oklch(0.269 0 0);
+  --vp-c-default-soft: oklch(0.708 0 0 / 16%);
+}
+
+/* Keep the page from shifting sideways when the scrollbar comes and goes (short pages, open search). */
+html {
+  scrollbar-gutter: stable;
+}
+
+/* Search dialog entrance. SearchBox.vue sets data-closing to play the exit before the dialog unmounts. */
+.VPLocalSearchBox .backdrop {
+  animation: search-backdrop-in 0.15s ease-out;
+}
+
+.VPLocalSearchBox .shell {
+  animation: search-panel-in 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.VPLocalSearchBox[data-closing] {
+  pointer-events: none;
+}
+
+.VPLocalSearchBox[data-closing] .backdrop {
+  animation: search-backdrop-out 0.12s ease-in forwards;
+}
+
+.VPLocalSearchBox[data-closing] .shell {
+  animation: search-panel-out 0.12s ease-in forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .VPLocalSearchBox .backdrop,
+  .VPLocalSearchBox .shell {
+    animation: none !important;
+  }
+}
+
+@keyframes search-backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes search-backdrop-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes search-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.5rem) scale(0.98);
+  }
+}
+
+@keyframes search-panel-out {
+  to {
+    opacity: 0;
+    transform: translateY(-0.5rem) scale(0.98);
+  }
+}
+
+/* The appearance toggle animates through a view transition driven from Layout.vue. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root),
+.dark::view-transition-new(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root),
+.dark::view-transition-old(root) {
+  z-index: 9999;
+}
