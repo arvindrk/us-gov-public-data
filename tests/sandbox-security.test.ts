@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { executeInSandbox, MAX_OUTPUT_CHARS } from "../src/shared/sandbox.js";
+import { executeInSandbox, MAX_OUTPUT_CHARS, SANDBOX_CRASHED_ERROR } from "../src/shared/sandbox.js";
 
 const SAMPLE_DATA = JSON.stringify({ value: 42 });
 
@@ -128,6 +128,22 @@ describe("Resource limits", () => {
       `const a = "x".repeat(1024*1024); const b = []; while(true) b.push(a + b.length);`,
     );
     expect(result.error).toBeDefined();
+  }, 30_000);
+
+  it("recovers from scripts that overflow the host stack", async () => {
+    // Each of these traps outside QuickJS; a reused module breaks after a few.
+    const crashers = [
+      `JSON.parse("[".repeat(1e5))`,
+      `function f() { return f() + 1; } f()`,
+      `var o = []; for (var i = 0; i < 1e5; i++) o = [o]; JSON.stringify(o)`,
+    ];
+    for (let i = 0; i < 30; i++) {
+      const crashed = await executeInSandbox(SAMPLE_DATA, crashers[i % crashers.length]);
+      expect(crashed.error).toBe(SANDBOX_CRASHED_ERROR);
+    }
+    const next = await executeInSandbox(SAMPLE_DATA, `console.log("ok")`);
+    expect(next.stdout).toBe("ok");
+    expect(next.error).toBeUndefined();
   }, 30_000);
 
   it("rejects DATA exceeding 10 MB", async () => {
