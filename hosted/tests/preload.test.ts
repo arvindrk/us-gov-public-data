@@ -47,7 +47,7 @@ describe("hosted preload", () => {
       const deadline = Date.now() + 5_000;
       while (exportedLogs.length === 0 && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 50));
       child.kill();
-      await once(child, "exit");
+      if (child.exitCode === null && child.signalCode === null) await once(child, "exit");
 
       const line = stderr.split("\n").find(l => l.includes("inside a span"));
       expect(line && JSON.parse(line)).toHaveProperty("trace_id");

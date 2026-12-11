@@ -48,7 +48,7 @@
     "start": "node dist/server.js",
     "start:http": "node dist/server.js --transport httpStream --port 8080",
     "dev": "tsc --watch",
-    "pretest": "npm run build",
+    "pretest": "npm run build && npm run build -w hosted",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:smoke": "vitest run --config vitest.smoke.config.ts",
