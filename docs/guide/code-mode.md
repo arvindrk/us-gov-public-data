@@ -3,6 +3,27 @@ title: Code Mode
 description: "Code mode runs WASM-sandboxed JavaScript over large government API responses so AI agents keep only the data they need, cutting context use by 98 to 100 percent."
 ---
 
+<script setup>
+import DataFlow from "@/components/code-mode/DataFlow.vue";
+import DecisionFlow from "@/components/code-mode/DecisionFlow.vue";
+import ScenarioChart from "@/components/code-mode/ScenarioChart.vue";
+import TokenImpact from "@/components/code-mode/TokenImpact.vue";
+
+const scenarios = [
+  { name: "FDA drug events → top 10 reactions", before: "5.0 MB", after: "194 B", reduction: "100.0%" },
+  { name: "FDA drug events → deaths only", before: "3.5 MB", after: "408 B", reduction: "100.0%" },
+  { name: "FDA drug labels → boxed warnings", before: "1.0 MB", after: "1.6 KB", reduction: "99.9%" },
+  { name: "FDA 510(k) → clearance summary", before: "203.5 KB", after: "285 B", reduction: "99.9%" },
+  { name: "FDA NDC → DEA schedule count", before: "126.8 KB", after: "66 B", reduction: "99.9%" },
+  { name: "FDA shortages → status summary", before: "60.6 KB", after: "267 B", reduction: "99.6%" },
+  { name: "CDC mortality → national trend", before: "13.0 KB", after: "31 B", reduction: "99.8%" },
+  { name: "CFPB complaints → company ranking", before: "185.2 KB", after: "301 B", reduction: "99.8%" },
+  { name: "Treasury debt → latest values", before: "35.1 KB", after: "129 B", reduction: "99.6%" },
+  { name: "BLS CPI → latest by category", before: "11.4 KB", after: "181 B", reduction: "98.5%" },
+  { name: "DOJ press releases → title list", before: "81.5 KB", after: "941 B", reduction: "98.9%" },
+];
+</script>
+
 # Code Mode
 
 When an MCP tool returns a large response — say, 50 FDA adverse event reports weighing 5 MB — that entire payload enters the LLM's context window. Code mode prevents this: the LLM writes a small processing script, the server runs it in a sandbox, and only the script's compact output (typically **under 1 KB**) reaches the LLM.
@@ -11,20 +32,7 @@ When an MCP tool returns a large response — say, 50 FDA adverse event reports 
 
 ## Data Flow
 
-```mermaid
-flowchart TD
-    A[LLM calls code_mode]:::blue --> B[Server runs the underlying tool]
-    B --> C[Tool fetches from government API]
-    C --> D[5,130 KB raw response]:::red
-    D --> E[Injected into WASM sandbox]:::blue
-    E --> F[Script filters and extracts]
-    F --> G[194 bytes output]:::green
-    G --> H[LLM receives compact result]:::green
-
-    classDef red fill:#ff6b6b,color:#fff,stroke:#e03131
-    classDef green fill:#40c057,color:#fff,stroke:#2f9e44
-    classDef blue fill:#339af0,color:#fff,stroke:#1971c2
-```
+<DataFlow raw="5,130 KB" output="194 bytes" />
 
 The key idea: the 5,130 KB of raw data **never enters the LLM context**. The sandbox processes it and only the 194 bytes of extracted output gets returned.
 
@@ -35,6 +43,8 @@ The sandbox is a [QuickJS](https://bellard.org/quickjs/) engine compiled to WebA
 All numbers below are from **real API calls** to live government endpoints, measured March 9, 2026.
 
 ### Results by Scenario
+
+<ScenarioChart :scenarios="scenarios" :total="{ before: '10.2 MB', after: '4.3 KB', reduction: '99.96%' }" />
 
 | Category | What was tested | Tool Response | Code Mode Output | Reduction |
 |---|---|---|---|---|
@@ -55,20 +65,7 @@ All numbers below are from **real API calls** to live government endpoints, meas
 
 LLM tokens estimated at ~4 characters per token:
 
-```mermaid
-flowchart LR
-    subgraph before [Without Code Mode]
-        X[~2,684,738 tokens]:::red
-        X2[Largest call: 1.3M]:::red
-    end
-    subgraph after [With Code Mode]
-        Y[~1,099 tokens]:::green
-        Y2[Largest call: 398]:::green
-    end
-
-    classDef red fill:#ff6b6b,color:#fff,stroke:#e03131
-    classDef green fill:#40c057,color:#fff,stroke:#2f9e44
-```
+<TokenImpact :before="2684738" :after="1099" largest-before="1.3M" largest-after="398" :scenarios="11" />
 
 > **2,684,738 → 1,099 tokens** — a **2,442x reduction** across 11 scenarios.
 
@@ -94,20 +91,7 @@ At $3 per million input tokens (Claude 3.5 Sonnet):
 
 ## When to Use It
 
-```mermaid
-flowchart TD
-    Q("LLM needs data"):::gray
-    Q --> S{"Response > 10 KB?"}
-    S -- No --> D("Call tool directly"):::blue
-    S -- Yes --> N{"Need to read and
-    interpret all of it?"}
-    N -- Yes --> D
-    N -- No --> CM("Use code_mode"):::green
-
-    classDef green fill:#40c057,color:#fff,stroke:#2f9e44
-    classDef blue fill:#339af0,color:#fff,stroke:#1971c2
-    classDef gray fill:#868e96,color:#fff,stroke:#495057
-```
+<DecisionFlow />
 
 | Use code mode for | Call tool directly for |
 |---|---|
