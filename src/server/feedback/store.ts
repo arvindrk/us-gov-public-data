@@ -3,7 +3,7 @@
  * be given its id.
  */
 
-import type { Query } from "../database.js";
+import { toJsonParameter, type Query } from "../database.js";
 import { FEEDBACK_COLUMNS, type FeedbackRecord } from "./record.js";
 
 const columns = FEEDBACK_COLUMNS.join(", ");
@@ -14,6 +14,6 @@ export const INSERT_FEEDBACK =
 
 /** Inserts the record and returns its id. */
 export async function insertFeedback(query: Query, record: FeedbackRecord): Promise<number> {
-  const { rows } = await query(INSERT_FEEDBACK, [JSON.stringify(record)]);
+  const { rows } = await query(INSERT_FEEDBACK, [toJsonParameter(record)]);
   return Number(rows[0]?.id);
 }

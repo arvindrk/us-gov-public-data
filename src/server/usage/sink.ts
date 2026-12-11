@@ -5,7 +5,7 @@
  * oldest are dropped (and counted) rather than growing without bound.
  */
 
-import type { Query } from "../database.js";
+import { isContentError, toJsonParameter, type Query } from "../database.js";
 import { log } from "../logger.js";
 import { TOOL_CALL_COLUMNS, type ToolCallRecord } from "./record.js";
 
@@ -77,16 +77,35 @@ export class BufferedUsageSink implements UsageSink {
     if (this.dropped) this.options.log(`usage: dropped ${this.dropped} records while the database was unreachable`);
   }
 
+  /**
+   * Writes one batch. Rows the database refuses for their content are found
+   * by halving the batch and dropped, so they can't block every later row.
+   */
   private async writeBatch(): Promise<void> {
     if (!this.buffer.length) return;
-    const batch = this.buffer.splice(0, this.options.batchSize);
-    try {
-      await this.query(INSERT_TOOL_CALLS, [JSON.stringify(batch)]);
-    } catch (error) {
-      this.options.log(`usage: writing ${batch.length} records failed, will retry: ${(error as Error).message}`);
-      const room = this.options.maxBuffered - this.buffer.length;
-      this.dropped += Math.max(0, batch.length - room);
-      this.buffer.unshift(...batch.slice(0, Math.max(0, room)));
+    const pending = [this.buffer.splice(0, this.options.batchSize)];
+    for (let rows = pending.shift(); rows; rows = pending.shift()) {
+      try {
+        await this.query(INSERT_TOOL_CALLS, [toJsonParameter(rows)]);
+      } catch (error) {
+        const { message } = error as Error;
+        if (!isContentError(error)) {
+          this.putBack([rows, ...pending].flat(), message);
+          return;
+        }
+        if (rows.length === 1) this.options.log(`usage: dropped a record the database refused: ${message}`);
+        else {
+          const half = Math.ceil(rows.length / 2);
+          pending.unshift(rows.slice(0, half), rows.slice(half));
+        }
+      }
     }
+  }
+
+  private putBack(rows: ToolCallRecord[], reason: string): void {
+    this.options.log(`usage: writing ${rows.length} records failed, will retry: ${reason}`);
+    const room = this.options.maxBuffered - this.buffer.length;
+    this.dropped += Math.max(0, rows.length - room);
+    this.buffer.unshift(...rows.slice(0, Math.max(0, room)));
   }
 }

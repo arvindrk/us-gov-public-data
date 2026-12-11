@@ -65,6 +65,12 @@ describe("insertFeedback", () => {
     await expect(insertFeedback(db.query, buildFeedbackRecord(input, ctx, "1"))).resolves.toBe(42);
     expect(db.inserted[0]).toMatchObject({ kind: "missing_data", ip: "203.0.113.7" });
   });
+
+  it("sends text Postgres can store", async () => {
+    const db = fakeDatabase();
+    await insertFeedback(db.query, buildFeedbackRecord({ ...input, details: "a\u0000b\uD800" }, ctx, "1"));
+    expect(db.inserted[0]?.details).toBe("a\uFFFDb\uFFFD");
+  });
 });
 
 describe("submit_feedback", () => {
