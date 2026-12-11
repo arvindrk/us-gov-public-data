@@ -161,10 +161,12 @@ describe("HTTP transport in public mode", () => {
     }
   }, 30_000);
 
-  it("serves a noindex landing page and an MCP Server Card", async () => {
+  it("serves an indexable landing page that lists the loaded modules, and an MCP Server Card", async () => {
     const page = await fetch(`${base}/`);
     expect(page.status).toBe(200);
-    expect(await page.text()).toContain('content="noindex"');
+    const html = await page.text();
+    expect(html).toContain('<link rel="canonical" href="https://mcp.us-public-data.org/">');
+    expect(html).toMatch(/\d+ government data sources, \d+ tools/);
     const card = await fetch(`${base}/mcp/server-card`);
     expect(card.status).toBe(200);
     expect(await card.json()).toMatchObject({ name: "io.github.arvindrk/us-gov-public-data", remotes: [{ type: "streamable-http" }] });

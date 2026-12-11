@@ -31,18 +31,55 @@ describe("serverCard", () => {
 });
 
 describe("landingPage", () => {
-  const page = landingPage(listing);
+  const modules = [
+    { name: "fred", displayName: "FRED <Economic Data>", category: "Economic", tools: [{}, {}] },
+    { name: "bls", displayName: "Bureau of Labor Statistics", category: "Economic", tools: [{}] },
+    { name: "fda", displayName: "FDA", category: "Health", tools: [{}] },
+  ];
+  const page = landingPage({ ...listing, packages: [{ registryType: "npm", identifier: "example-server" }] }, modules);
 
-  it("is not indexed and points to the docs", () => {
-    expect(page).toContain('<meta name="robots" content="noindex">');
-    expect(page).toContain('<link rel="canonical" href="https://docs.example.org/">');
-    expect(page).toContain('href="https://docs.example.org/hosted/"');
+  it("is indexable under its own canonical URL, with social and structured data", () => {
+    expect(page).not.toContain("noindex");
+    expect(page).toContain('<link rel="canonical" href="https://mcp.example.org/">');
+    expect(page).toContain('<meta property="og:image" content="https://docs.example.org/og-image.png">');
+    expect(page).toContain('<meta name="twitter:card" content="summary_large_image">');
+
+    const jsonLd = /<script type="application\/ld\+json">(.*?)<\/script>/s.exec(page)?.[1] ?? "";
+    expect(jsonLd).not.toContain("<");
+    const types = (JSON.parse(jsonLd)["@graph"] as { "@type": string }[]).map(node => node["@type"]);
+    expect(types).toEqual(["WebSite", "SoftwareApplication", "FAQPage"]);
   });
 
   it("shows the Streamable HTTP endpoint and escapes listing text", () => {
     expect(page).toContain("<code>https://mcp.example.org/mcp</code>");
-    expect(page).toContain("Example &lt;Data&gt; MCP server");
+    expect(page).toContain("<h1>Example &lt;Data&gt; MCP Server</h1>");
     expect(page).toContain("Data &amp; more");
+  });
+
+  it("builds one-click install links from the endpoint", () => {
+    const config = Buffer.from(JSON.stringify({ url: "https://mcp.example.org/mcp" })).toString("base64");
+    expect(page).toContain(`https://cursor.com/install-mcp?name=server&amp;config=${encodeURIComponent(config)}`);
+    expect(page).toContain("https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F");
+  });
+
+  it("lists the loaded modules by category, linked to their docs pages", () => {
+    expect(page).toContain("3 government data sources, 4 tools");
+    expect(page).toContain('<a href="https://docs.example.org/sources/fred">FRED &lt;Economic Data&gt;</a>');
+    expect(page).toContain("<strong>Economic:</strong>");
+    expect(page.indexOf("Economic:")).toBeLessThan(page.indexOf("Health:"));
+  });
+
+  it("links the marketplace listings and docs", () => {
+    expect(page).toContain('href="https://www.npmjs.com/package/example-server"');
+    expect(page).toContain('href="https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.example/server"');
+    expect(page).toContain('href="https://docs.example.org/hosted/"');
+  });
+
+  it("still renders without docs, modules or an npm package", () => {
+    const bare = landingPage({ name: "x/bare", description: "Bare", version: "1.0.0" });
+    expect(bare).toContain("<h1>x/bare MCP Server</h1>");
+    expect(bare).not.toContain("undefined");
+    expect(bare).not.toContain('id="sources"');
   });
 });
 
