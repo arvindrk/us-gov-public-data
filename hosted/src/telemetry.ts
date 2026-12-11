@@ -30,6 +30,7 @@ if (process.env.OTEL_EXPORTER_OTLP_ENDPOINT) {
     { PinoInstrumentation },
     { RuntimeNodeInstrumentation },
     { redactQueryValues },
+    { SERVER_COMMIT },
   ] = await Promise.all([
     import("@opentelemetry/sdk-node"),
     import("@opentelemetry/instrumentation-http"),
@@ -38,15 +39,15 @@ if (process.env.OTEL_EXPORTER_OTLP_ENDPOINT) {
     import("@opentelemetry/instrumentation-pino"),
     import("@opentelemetry/instrumentation-runtime-node"),
     import("./redact-url.js"),
+    import("../../dist/shared/version.js"),
   ]);
 
-  const commit = process.env.SERVER_COMMIT;
   startNodeSdk({
     // SDK diagnostics go to the console; only problems (such as failed exports) are worth a line.
     logLevel: process.env.OTEL_LOG_LEVEL ?? "warn",
     resourceAttributes: {
       "service.name": process.env.OTEL_SERVICE_NAME ?? "us-gov-public-data",
-      ...(commit ? { "vcs.ref.head.revision": commit } : {}),
+      ...(SERVER_COMMIT ? { "vcs.ref.head.revision": SERVER_COMMIT } : {}),
     },
     ...(process.env.OTEL_PROPAGATORS ? {} : { propagators: [] }),
     instrumentations: [
