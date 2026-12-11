@@ -24,13 +24,13 @@
       ]
     }
   ],
-  "version": "0.0.5",
+  "version": "0.0.6",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "us-gov-public-data",
-      "version": "0.0.5",
+      "version": "0.0.6",
       "transport": {
         "type": "stdio"
       },

@@ -1,6 +1,6 @@
 {
   "name": "us-gov-public-data",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "mcpName": "io.github.arvindrk/us-gov-public-data",
   "description": "Free hosted MCP server for 40+ U.S. government data APIs at mcp.us-public-data.org (no install, no keys), plus a typed TypeScript SDK and a self-hostable server. 350+ tools: Treasury, FRED, BLS, BEA, Census, Congress, FEC, SEC, FDA, CDC, CMS, NIH, EPA, NOAA, USAspending, World Bank and more.",
   "main": "dist/apis/index.js",
