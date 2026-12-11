@@ -56,7 +56,7 @@ export function landingPage(listing: ServerListing): string {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <title>${title} MCP server</title>
-${docs ? `<link rel="canonical" href="${escapeHtml(docs)}">` : ""}
+${docs ? `<link rel="canonical" href="${escapeHtml(docs)}">\n<link rel="icon" href="${escapeHtml(docs)}favicon.ico">` : ""}
 <style>body{font:16px/1.6 system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem;color:#1f2937}code{background:#f3f4f6;padding:.2rem .4rem;border-radius:4px}</style>
 </head>
 <body>
