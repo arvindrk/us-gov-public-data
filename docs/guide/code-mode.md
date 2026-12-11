@@ -4,10 +4,66 @@ description: "Code mode runs WASM-sandboxed JavaScript over large government API
 ---
 
 <script setup>
+import BeforeAfter from "@/components/code-mode/BeforeAfter.vue";
+import ChoicePanels from "@/components/code-mode/ChoicePanels.vue";
 import DataFlow from "@/components/code-mode/DataFlow.vue";
 import DecisionFlow from "@/components/code-mode/DecisionFlow.vue";
 import ScenarioChart from "@/components/code-mode/ScenarioChart.vue";
+import StatTiles from "@/components/code-mode/StatTiles.vue";
 import TokenImpact from "@/components/code-mode/TokenImpact.vue";
+
+const headline = [
+  { value: "99.96%", label: "smaller responses across 11 scenarios" },
+  { value: "2,442×", label: "fewer tokens entering the model" },
+  { value: "$3.94", label: "saved on one FDA drug events query" },
+];
+
+const oneQuery = [
+  { label: "Tokens entering the model", before: "1.3 million", after: "49" },
+  { label: "Share of a 200K context window", before: "6.5× overflow", after: "0.025%" },
+  { label: "Input cost", hint: "At $3 per million tokens", before: "$3.94", after: "$0.0001" },
+];
+
+const contextWindows = [
+  { label: "Claude 3.5 Sonnet", hint: "200K context window", before: "6.5× overflow", after: "0.025%" },
+  { label: "GPT-4o", hint: "128K context window", before: "10.3× overflow", after: "0.038%" },
+  { label: "Gemini 1.5 Pro", hint: "1M context window", before: "131%", after: "0.005%" },
+];
+
+const costs = [
+  { label: "1 FDA query", before: "$3.94", after: "$0.0001", afterNote: "Saves $3.94" },
+  { label: "10-tool research session", before: "~$7.50", after: "~$0.003", afterNote: "Saves ~$7.50" },
+  { label: "100 queries/day", before: "~$750/day", after: "~$0.03/day", afterNote: "Saves ~$750/day" },
+];
+
+const whenToUse = [
+  {
+    title: "Use code mode for",
+    accent: true,
+    items: ["Counting and aggregating", "Filtering (e.g., deaths only)", "Extracting specific fields", "Top-N lists"],
+  },
+  {
+    title: "Call the tool directly for",
+    items: [
+      "Cross-referencing multiple sources",
+      "Interpreting or explaining data",
+      'Exploring unknown data ("show me everything")',
+      "Small responses (FRED, BLS already compact)",
+    ],
+  },
+];
+
+const keyDifference = [
+  {
+    title: "Best case",
+    accent: true,
+    items: ["The LLM already knows what specific values it needs, and the raw data is just a container to extract them from."],
+  },
+  {
+    title: "Worst case",
+    items: ["The LLM needs to read the data to figure out what matters. Extracting blindly throws away the signal."],
+  },
+];
 
 const scenarios = [
   { name: "FDA drug events → top 10 reactions", before: "5.0 MB", after: "194 B", reduction: "100.0%" },
@@ -29,6 +85,12 @@ const scenarios = [
 When an MCP tool returns a large response — say, 50 FDA adverse event reports weighing 5 MB — that entire payload enters the LLM's context window. Code mode prevents this: the LLM writes a small processing script, the server runs it in a sandbox, and only the script's compact output (typically **under 1 KB**) reaches the LLM.
 
 **Result: 98–100% context reduction across all tested scenarios.**
+
+<StatTiles :items="headline" />
+
+The same FDA drug events query (50 results), with and without code mode:
+
+<BeforeAfter label="One FDA drug events query, with and without code mode" :rows="oneQuery" large />
 
 ## Data Flow
 
@@ -73,32 +135,19 @@ LLM tokens estimated at ~4 characters per token:
 
 A single FDA drug events query (50 results) uses **1.3 million tokens** — more than 6x the context window of Claude 3.5 Sonnet (200K). With code mode, the same query uses **49 tokens**.
 
-| Model | Context Window | FDA Events (Normal) | FDA Events (Code Mode) |
-|---|---|---|---|
-| Claude 3.5 Sonnet | 200K | 6.5x overflow ❌ | 0.025% ✅ |
-| GPT-4o | 128K | 10.3x overflow ❌ | 0.038% ✅ |
-| Gemini 1.5 Pro | 1M | 131% ❌ | 0.005% ✅ |
+<BeforeAfter label="Context window used by one FDA drug events query" :rows="contextWindows" before="FDA events, normal" after="FDA events, code mode" />
 
 ### Cost at Scale
 
 At $3 per million input tokens (Claude 3.5 Sonnet):
 
-| Usage | Normal | Code Mode | Saved |
-|---|---|---|---|
-| 1 FDA query | $3.94 | $0.0001 | **$3.94** |
-| 10-tool research session | ~$7.50 | ~$0.003 | **~$7.50** |
-| 100 queries/day | ~$750/day | ~$0.03/day | **~$750/day** |
+<BeforeAfter label="Input cost with and without code mode" :rows="costs" before="Normal" after="Code mode" />
 
 ## When to Use It
 
 <DecisionFlow />
 
-| Use code mode for | Call tool directly for |
-|---|---|
-| Counting and aggregating | Cross-referencing multiple sources |
-| Filtering (e.g., deaths only) | Interpreting or explaining data |
-| Extracting specific fields | Exploring unknown data ("show me everything") |
-| Top-N lists | Small responses (FRED, BLS already compact) |
+<ChoicePanels :panels="whenToUse" />
 
 ::: tip Rule of Thumb
 **Need to _think_ about the data?** → Call the tool directly.
@@ -129,8 +178,6 @@ Code mode is powerful, but using it in the wrong situation can hurt your results
 
 ### The key difference
 
-> **Best case:** The LLM already knows what specific values it needs, and the raw data is just a container to extract them from.
->
-> **Worst case:** The LLM needs to _read_ the data to figure out what matters — extracting blindly throws away the signal.
+<ChoicePanels :panels="keyDifference" />
 
 Code mode doesn't limit analysis — it **enhances** it. By shrinking extraction calls from megabytes to bytes, it frees context space to fit more data sources in a single session. The LLM decides per-call whether to use code mode or call tools directly.
