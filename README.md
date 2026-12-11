@@ -16,6 +16,7 @@ Also a typed TypeScript SDK, and self-hostable with your own API keys.
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Glama MCP server score](https://glama.ai/mcp/servers/arvindrk/us-gov-public-data/badges/score.svg)](https://glama.ai/mcp/servers/arvindrk/us-gov-public-data)
 <a href="https://mcprush.com/to/u-s-government-public-data-mcp?ref=badge"><img height="20" src="https://mcprush.com/badge/u-s-government-public-data-mcp/score.svg" alt="U.S. Government Public Data MCP on mcprush" /></a>
+[![MCP Badge](https://lobehub.com/badge/mcp/arvindrk-us-gov-public-data?style=plastic)](https://lobehub.com/mcp/arvindrk-us-gov-public-data)
 
 [Docs](https://docs.us-public-data.org/) · [Hosted server](https://docs.us-public-data.org/guide/getting-started#hosted-server) · [SDK](https://docs.us-public-data.org/guide/sdk-usage) · [Self-host](https://docs.us-public-data.org/guide/getting-started#mcp-server) · [npm](https://www.npmjs.com/package/us-gov-public-data) · [llms.txt](https://docs.us-public-data.org/llms.txt)
 
@@ -154,6 +155,16 @@ Everything lives at **[docs.us-public-data.org](https://docs.us-public-data.org/
 | [SDK guide](https://docs.us-public-data.org/guide/sdk-usage) and [API reference](https://docs.us-public-data.org/api/) | The TypeScript SDK |
 | [API keys](https://docs.us-public-data.org/guide/api-keys) | Which APIs need keys for self-hosting, and where to get them |
 | [Architecture](https://docs.us-public-data.org/guide/architecture) and [Adding modules](https://docs.us-public-data.org/guide/adding-modules) | How it works, and how to add an API |
+
+## Marketplace listings
+
+| Marketplace | Listing |
+|---|---|
+| Official MCP Registry | [io.github.arvindrk/us-gov-public-data](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.arvindrk/us-gov-public-data) |
+| npm | [us-gov-public-data](https://www.npmjs.com/package/us-gov-public-data) |
+| Glama | [arvindrk/us-gov-public-data](https://glama.ai/mcp/servers/arvindrk/us-gov-public-data) |
+| LobeHub | [arvindrk-us-gov-public-data](https://lobehub.com/mcp/arvindrk-us-gov-public-data) |
+| mcprush | [u-s-government-public-data-mcp](https://mcprush.com/to/u-s-government-public-data-mcp?ref=badge) |
 
 ## Data sources
 
