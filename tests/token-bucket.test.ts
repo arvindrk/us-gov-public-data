@@ -125,6 +125,27 @@ describe("TokenBucket", () => {
     expect(bucket.pending).toBe(0);
   });
 
+  it("turns a caller away at once, without queueing or taking a token, when the wait would exceed maxWaitMs", async () => {
+    const bucket = new TokenBucket(1, 2); // 1 burst, 1 token every 500ms
+    await bucket.acquire();
+    const first = bucket.acquire(600); // waits 500ms
+    expect(bucket.pending).toBe(1);
+    await expect(bucket.acquire(600)).resolves.toBe(false); // would wait 1000ms
+    expect(bucket.pending).toBe(1);
+
+    vi.advanceTimersByTime(500);
+    await expect(first).resolves.toBe(true);
+    // The refused caller took nothing: the next token is due 500ms later, not 1000ms.
+    const next = bucket.acquire(600);
+    vi.advanceTimersByTime(500);
+    await expect(next).resolves.toBe(true);
+  });
+
+  it("serves an available token even with no time to wait", async () => {
+    const bucket = new TokenBucket(1, 1);
+    await expect(bucket.acquire(-1)).resolves.toBe(true);
+  });
+
   it("pending starts at 0", () => {
     const bucket = new TokenBucket(5, 5);
     expect(bucket.pending).toBe(0);

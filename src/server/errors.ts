@@ -5,7 +5,7 @@
  */
 
 import { UserError } from "fastmcp";
-import { InvalidRequestError, MissingCredentialsError, UpstreamError, isTransientStatus } from "../shared/errors.js";
+import { InvalidRequestError, MissingCredentialsError, RateLimitedError, UpstreamError, isTransientStatus } from "../shared/errors.js";
 import type { SourceRecord } from "../shared/request-context.js";
 
 export const ERROR_KINDS = [
@@ -33,6 +33,7 @@ function kindOf(error: unknown, wraps: boolean): ErrorKind | null {
   if (error instanceof ToolCallError) return error.kind;
   if (error instanceof InvalidRequestError) return "invalid_args";
   if (error instanceof MissingCredentialsError) return "missing_credentials";
+  if (error instanceof RateLimitedError) return "rate_limited";
   if (error instanceof UpstreamError) return error.transient ? "upstream_unavailable" : "upstream_error";
   // Tools throw UserError for arguments the schema can't express ("give a company or a cik").
   if (error instanceof UserError && !wraps) return "invalid_args";

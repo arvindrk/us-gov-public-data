@@ -23,6 +23,12 @@ This file lists what upgrading requires.
 - **SDK:** upstream failures throw `UpstreamError` (with the HTTP `status`, exported from
   `us-gov-public-data/client`), including invalid JSON, which used to be a `SyntaxError`. A deterministic rejection is remembered for 5 minutes instead of being resent.
 
+- **SDK rate limits:** a request that the per-API rate limit can't serve before its deadline (45s by default)
+  now fails at once with `RateLimitedError` (an `UpstreamError`, exported from `us-gov-public-data/client`)
+  instead of waiting past the deadline. A retry is sent only if the rate limit has a token free, so after an
+  upstream outage the API is back to normal speed in seconds rather than minutes. The server logs these
+  calls with `error_kind` `rate_limited`.
+
 - **Code mode** scripts run in a pool of worker threads (`piscina`, a new dependency), so a long script no
   longer blocks the server's other requests. The server starts one worker at launch and adds more, up to one
   per CPU, while scripts run.
