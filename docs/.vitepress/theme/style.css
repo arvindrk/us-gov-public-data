@@ -154,6 +154,156 @@ html {
   scrollbar-gutter: stable;
 }
 
+/* Search dialog as a command palette. The div prefix outranks VitePress's scoped rules. */
+div.VPLocalSearchBox {
+  --vp-local-search-bg: var(--popover);
+  --vp-local-search-result-bg: transparent;
+  --vp-local-search-result-border: transparent;
+  --vp-local-search-result-selected-bg: var(--accent);
+  --vp-local-search-result-selected-border: transparent;
+  --vp-local-search-highlight-bg: color-mix(in oklab, var(--vp-c-brand-1) 14%, transparent);
+  --vp-local-search-highlight-text: var(--vp-c-brand-1);
+}
+
+div.VPLocalSearchBox .backdrop {
+  background: color-mix(in oklab, var(--background) 50%, transparent);
+  backdrop-filter: blur(4px);
+}
+
+div.VPLocalSearchBox .shell {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  box-shadow:
+    0 24px 48px -12px rgb(0 0 0 / 0.25),
+    0 0 0 1px rgb(0 0 0 / 0.03);
+}
+
+@media (min-width: 768px) {
+  div.VPLocalSearchBox .shell {
+    width: min(100vw - 2rem, 40rem);
+    max-height: min(100vh - 24vh, 32rem);
+    margin: 12vh auto 0;
+    border-radius: var(--radius-xl);
+  }
+}
+
+div.VPLocalSearchBox .search-bar {
+  flex: none;
+  height: 3.25rem;
+  padding: 0 0.75rem;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+}
+
+div.VPLocalSearchBox .search-icon {
+  color: var(--muted-foreground);
+}
+
+div.VPLocalSearchBox .search-input {
+  font-size: 0.9375rem;
+}
+
+/* The clear button already covers this. */
+div.VPLocalSearchBox .search-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+div.VPLocalSearchBox .search-input::placeholder {
+  color: var(--muted-foreground);
+}
+
+div.VPLocalSearchBox .search-actions button {
+  padding: 0.375rem;
+  color: var(--muted-foreground);
+  border-radius: var(--radius-sm);
+  transition:
+    color 0.15s,
+    background-color 0.15s;
+}
+
+div.VPLocalSearchBox .search-actions button:not([disabled]):hover,
+div.VPLocalSearchBox .toggle-layout-button.detailed-list {
+  color: var(--foreground);
+  background: var(--accent);
+}
+
+div.VPLocalSearchBox .results {
+  gap: 2px;
+  padding: 0.5rem;
+  scrollbar-width: thin;
+}
+
+div.VPLocalSearchBox .results:empty {
+  display: none;
+}
+
+div.VPLocalSearchBox .result {
+  position: relative;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--vp-local-search-result-bg);
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+div.VPLocalSearchBox .result > div {
+  margin: 0.625rem 2.25rem 0.625rem 0.75rem;
+}
+
+div.VPLocalSearchBox .title.main {
+  color: var(--foreground);
+}
+
+div.VPLocalSearchBox .result.selected .titles {
+  color: var(--muted-foreground) !important;
+}
+
+div.VPLocalSearchBox .result.selected .title-icon {
+  opacity: 1;
+}
+
+div.VPLocalSearchBox .result.selected::after {
+  content: "↵";
+  position: absolute;
+  top: 0.625rem;
+  right: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+div.VPLocalSearchBox .titles mark,
+div.VPLocalSearchBox .excerpt mark {
+  padding: 0 1px;
+  font-weight: 600;
+}
+
+div.VPLocalSearchBox .no-results {
+  padding: 2rem 1rem;
+  color: var(--muted-foreground);
+}
+
+div.VPLocalSearchBox .search-keyboard-shortcuts {
+  flex: none;
+  gap: 1rem;
+  padding: 0.625rem 0.875rem;
+  border-top: 1px solid var(--border);
+  background: color-mix(in oklab, var(--muted) 50%, transparent);
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+
+div.VPLocalSearchBox .search-keyboard-shortcuts kbd {
+  min-width: 1.375rem;
+  padding: 2px 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--background);
+  box-shadow: none;
+}
+
 /* Search dialog entrance. SearchBox.vue sets data-closing to play the exit before the dialog unmounts. */
 .VPLocalSearchBox .backdrop {
   animation: search-backdrop-in 0.15s ease-out;
