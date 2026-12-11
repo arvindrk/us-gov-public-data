@@ -5,7 +5,7 @@
 import { describe, it, expect } from "vitest";
 import { UserError } from "fastmcp";
 import { ToolCallError, classifyError, wrapError } from "../src/server/errors.js";
-import { InvalidRequestError, MissingCredentialsError, UpstreamError } from "../src/shared/errors.js";
+import { InvalidRequestError, MissingCredentialsError, RateLimitedError, UpstreamError } from "../src/shared/errors.js";
 import type { SourceRecord } from "../src/shared/request-context.js";
 
 const failed = (status?: number): SourceRecord => ({ url: "https://api.test/x", method: "GET", fetchedAt: 1, cached: false, status, error: "failed" });
@@ -23,6 +23,7 @@ describe("classifyError", () => {
     ["a timeout or network error", new UpstreamError("timed out"), "upstream_unavailable"],
     ["an unknown tool", new ToolCallError("unknown_tool", "nope"), "unknown_tool"],
     ["our rate limit", new ToolCallError("rate_limited", "slow down"), "rate_limited"],
+    ["the client's own rate limit for an API", new RateLimitedError("bea: too many requests"), "rate_limited"],
     ["a script error", new ToolCallError("script_error", "SyntaxError"), "script_error"],
     ["anything else", new TypeError("x is undefined"), "internal"],
     ["a thrown string", "boom", "internal"],

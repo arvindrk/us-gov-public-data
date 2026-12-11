@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { createClient, MAX_RETRY_AFTER_MS } from "../src/shared/client.js";
+import { createClient, MAX_RETRY_AFTER_MS, RateLimitedError } from "../src/shared/client.js";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -86,5 +86,53 @@ describe("timeouts", () => {
     const elapsed = Date.now() - started;
     expect(elapsed).toBeLessThan(2500);
     expect(fetchFn.mock.calls.length).toBeLessThan(4);
+  });
+});
+
+describe("rate-limit wait", () => {
+  it("turns away at once, sending nothing, the callers the rate limit can't serve before the deadline", async () => {
+    const fetchFn = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchFn);
+    const api = createClient({
+      baseUrl: "https://x.test", name: "slow-bucket", cacheTtlMs: 0, deadlineMs: 2000,
+      rateLimit: { perSecond: 2, burst: 1 },
+    });
+    const outcomes = await Promise.all(Array.from({ length: 8 }, async (_, i) => {
+      const started = Date.now();
+      const error = await api.get(`/q${i}`).then(() => null, (e: unknown) => e);
+      return { error, elapsed: Date.now() - started };
+    }));
+
+    // 2000ms deadline less 1000ms for the attempt: the immediate token plus waits of 500ms and 1000ms.
+    const served = outcomes.filter(o => o.error === null);
+    expect(served).toHaveLength(3);
+    expect(fetchFn).toHaveBeenCalledTimes(3);
+    for (const { error, elapsed } of outcomes.filter(o => o.error !== null)) {
+      expect(error).toBeInstanceOf(RateLimitedError);
+      expect(elapsed).toBeLessThan(100);
+    }
+    expect(Math.max(...outcomes.map(o => o.elapsed))).toBeLessThan(1500);
+  });
+
+  it("does not queue a retry: with no token free, the call fails with the upstream error", async () => {
+    const fetchFn = vi.fn(async () => new Response("busy", { status: 503, headers: { "Retry-After": "0" } }));
+    vi.stubGlobal("fetch", fetchFn);
+    // The next token is 2s away, well inside the 45s deadline.
+    const api = createClient({ baseUrl: "https://x.test", name: "retry-starved", cacheTtlMs: 0, rateLimit: { perSecond: 0.5, burst: 1 } });
+
+    const started = Date.now();
+    await expect(api.get("/a")).rejects.toThrow("retry-starved: HTTP 503");
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries when a token is free", async () => {
+    const fetchFn = vi.fn()
+      .mockResolvedValueOnce(new Response("busy", { status: 503, headers: { "Retry-After": "0" } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: 1 }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchFn);
+    const api = createClient({ baseUrl: "https://x.test", name: "retry-free", cacheTtlMs: 0, rateLimit: { perSecond: 0.5, burst: 2 } });
+    await expect(api.get("/a")).resolves.toEqual({ ok: 1 });
+    expect(fetchFn).toHaveBeenCalledTimes(2);
   });
 });

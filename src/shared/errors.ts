@@ -31,6 +31,11 @@ export class UpstreamError extends Error {
   }
 }
 
+/** The client's own rate limit for the API can't serve the request before its deadline, so it was not sent. */
+export class RateLimitedError extends UpstreamError {
+  override name = "RateLimitedError";
+}
+
 /** No response, a timeout, rate limiting or a server error. */
 export function isTransientStatus(status: number | undefined): boolean {
   return status === undefined || status === 408 || status === 429 || status >= 500;

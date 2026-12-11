@@ -16,14 +16,14 @@
  */
 
 import { CacheStore, DiskCache, resolveCacheRoot } from "./disk-cache.js";
-import { MissingCredentialsError, UpstreamError } from "./errors.js";
+import { MissingCredentialsError, RateLimitedError, UpstreamError } from "./errors.js";
 import { sdkLog } from "./log.js";
 import { recordSource, type SourceRecord } from "./request-context.js";
 import { redactSecrets } from "./redact.js";
 import { responseSink } from "./response-sink.js";
 import { withSpan } from "./tracing.js";
 
-export { InvalidRequestError, MissingCredentialsError, UpstreamError } from "./errors.js";
+export { InvalidRequestError, MissingCredentialsError, RateLimitedError, UpstreamError } from "./errors.js";
 
 // ─── Types ───────────────────────────────────────────────────────────
 
@@ -71,7 +71,8 @@ export interface ClientConfig {
    */
   deadlineMs?: number;
 
-  /** Max retries for transient errors (429, 502, 503, 504). Default: 2.
+  /** Max retries for transient errors (429, 502, 503, 504). Default: 2. A retry is
+   *  sent only if the rate limit has a token free; it never waits for one.
    *  Increase for notoriously flaky upstream APIs (e.g. FBI CDE). */
   maxRetries?: number;
 
@@ -125,6 +126,8 @@ export interface ApiClient {
 //   - No thundering-herd: a single drain loop releases waiters one at a time
 //   - Batch release: if multiple tokens accumulated while sleeping, all
 //     eligible waiters are released in one pass
+//   - Bounded wait: the rate is fixed and order is FIFO, so a caller's wait is
+//     known on arrival; one that would wait too long is turned away at once
 //
 // NOTE: "Token" here refers to the classic rate-limiting concept (permission
 // slips for API calls), NOT LLM/AI tokens. The name follows the standard
@@ -151,19 +154,24 @@ export class TokenBucket {
     this.lastRefill = now;
   }
 
-  /** Wait until a token is available, respecting FIFO order. */
-  async acquire(): Promise<void> {
+  /**
+   * Wait until a token is available, respecting FIFO order. Resolves false at
+   * once, without queueing or taking a token, if the wait would exceed `maxWaitMs`.
+   */
+  async acquire(maxWaitMs = Infinity): Promise<boolean> {
     this.refill();
 
     // Fast path: token available and nobody queued ahead of us
     if (this.tokens >= 1 && this.queue.length === 0) {
       this.tokens -= 1;
-      return;
+      return true;
     }
 
+    if (((this.queue.length + 1 - this.tokens) / this.rate) * 1000 > maxWaitMs) return false;
+
     // Slow path: join the queue and wait for the drain loop to release us
-    return new Promise<void>(resolve => {
-      this.queue.push(resolve);
+    return new Promise<boolean>(resolve => {
+      this.queue.push(() => resolve(true));
       this.scheduleDrain();
     });
   }
@@ -236,6 +244,9 @@ export const MAX_RETRY_AFTER_MS = 20_000;
 /** Default overall deadline for one client request, across all retries. */
 export const DEFAULT_DEADLINE_MS = 45_000;
 
+/** Least time left before the deadline that is worth starting an attempt with. */
+const MIN_ATTEMPT_MS = 1_000;
+
 /** An error that must not be retried (e.g. an excessive Retry-After). */
 class FatalRequestError extends UpstreamError {}
 
@@ -296,7 +307,12 @@ async function fetchRetry(
   let lastErr: Error | null = null;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    await withSpan("rate_limit.wait", { "govdata.api": name }, () => limiter.acquire());
+    // Retries never queue: behind first attempts they pile up during an outage and slow the API long after it.
+    const maxWaitMs = attempt === 0 ? remaining() - MIN_ATTEMPT_MS : 0;
+    const admitted = await withSpan("rate_limit.wait", { "govdata.api": name }, () => limiter.acquire(maxWaitMs));
+    if (!admitted) {
+      throw lastErr ?? new RateLimitedError(`${name}: the rate limit for this API can't send the request within the ${Math.round(deadlineMs / 1000)}s deadline. Try again in a few seconds.`);
+    }
     const budget = Math.min(timeoutMs, remaining());
     if (budget <= 0) break;
     try {
@@ -314,8 +330,9 @@ async function fetchRetry(
         }
         const delay = retryAfterMs ?? backoffDelay(attempt);
         // Not enough time left for another attempt: surface this response.
-        if (delay >= remaining() - 1000) return res;
+        if (delay >= remaining() - MIN_ATTEMPT_MS) return res;
         await res.body?.cancel().catch(() => {});
+        lastErr = new UpstreamError(`${name}: HTTP ${res.status}`, res.status);
         sdkLog().warn(
           { api: name, status: res.status, delayMs: delay, attempt: attempt + 1, maxRetries },
           `${name}: HTTP ${res.status}, retry in ${delay}ms (${attempt + 1}/${maxRetries})`,
@@ -333,7 +350,7 @@ async function fetchRetry(
       );
       if (attempt < maxRetries) {
         const delay = backoffDelay(attempt);
-        if (delay >= remaining() - 1000) break;
+        if (delay >= remaining() - MIN_ATTEMPT_MS) break;
         sdkLog().warn(
           { api: name, delayMs: delay, attempt: attempt + 1, maxRetries },
           `${name}: ${lastErr.message}, retry in ${delay}ms (${attempt + 1}/${maxRetries})`,
