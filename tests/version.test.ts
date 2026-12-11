@@ -63,9 +63,16 @@ describe("server commit", () => {
     expect(await load("0123456789abcdef0123456789abcdef01234567")).toBe("0123456789abcdef0123456789abcdef01234567");
   });
 
-  it("ignores values that aren't a commit hash", async () => {
-    expect(await load("")).toBeNull();
-    vi.resetModules();
-    expect(await load("main; DROP TABLE")).toBeNull();
+  // This repository uses SHA-256 object names, so deploy.yml's `git rev-parse HEAD` is 64 characters.
+  it("reads a SHA-256 commit id", async () => {
+    const sha256 = "4a61fb490394090e703b6687b4b2e36c7bb23897e51ab9c5351cf96b2769a431";
+    expect(await load(sha256)).toBe(sha256);
   });
+
+  it.each(["", "main; DROP TABLE", "a".repeat(41), "a".repeat(65), ` ${"a".repeat(40)}`, `${"a".repeat(40)}\n`])(
+    "ignores %j",
+    async value => {
+      expect(await load(value)).toBeNull();
+    },
+  );
 });
