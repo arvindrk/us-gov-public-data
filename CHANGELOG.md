@@ -16,8 +16,9 @@ This file lists what upgrading requires.
 - **Upstream response storage (public deployment only).** With a bucket configured, the hosted server stores
   every upstream response body in S3-compatible storage, and usage rows' `sources` gain `responseKey` and
   `responseBytes`. No database migration. See `deploy/README.md`.
-- **Upstream connections** stay open for reuse for 60s instead of Node's 4s default, through an undici
-  `Agent` passed per request (`undici`, a new dependency). The global dispatcher is not changed.
+- **Upstream connections** on the public deployment stay open for reuse for 60s instead of Node's 4s
+  default. The SDK and the self-run server still use global `fetch`, so a proxy, mock or custom-CA
+  dispatcher your application installs applies to every upstream request.
 - **BEA:** `LAST5` and `LAST10` now work on every BEA tool, and malformed years and MNE values are refused
   before the request is sent.
 - **SDK:** upstream failures throw `UpstreamError` (with the HTTP `status`, exported from

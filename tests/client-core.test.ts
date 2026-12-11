@@ -4,7 +4,7 @@
  * keys: cache-secrets.test.ts. Empty bodies: dol-response-envelope.test.ts.)
  */
 
-import { Agent } from "undici";
+import { getGlobalDispatcher, MockAgent, setGlobalDispatcher } from "undici";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { MAX_REJECTIONS, REJECTION_TTL_MS, createClient, qp, type ClientConfig } from "../src/shared/client.js";
 import { MissingCredentialsError } from "../src/shared/errors.js";
@@ -69,15 +69,17 @@ describe("URL building", () => {
 });
 
 describe("connections", () => {
-  it("sends every client's requests, retries included, through one shared keep-alive agent", async () => {
-    vi.spyOn(Math, "random").mockReturnValue(0); // shortest backoff: 500ms
-    const calls = stubFetch({ status: 503 }, { body: {} });
-    await client({ maxRetries: 1 }).get("a");
-    await client().post("b", {});
-    const dispatchers = calls.map(c => (c.init as { dispatcher?: unknown }).dispatcher);
-    expect(dispatchers).toHaveLength(3);
-    expect(dispatchers[0]).toBeInstanceOf(Agent);
-    expect(new Set(dispatchers).size).toBe(1);
+  it("sends upstream requests through the host's global dispatcher (proxy, mock, custom CA)", async () => {
+    const original = getGlobalDispatcher();
+    const mock = new MockAgent();
+    mock.disableNetConnect();
+    mock.get("http://upstream.invalid").intercept({ path: "/x" }).reply(200, { from: "mock" });
+    setGlobalDispatcher(mock);
+    try {
+      await expect(client({ baseUrl: "http://upstream.invalid", maxRetries: 0 }).get("/x")).resolves.toEqual({ from: "mock" });
+    } finally {
+      setGlobalDispatcher(original);
+    }
   });
 });
 
