@@ -10,20 +10,21 @@
  *   const result = await executeInSandbox(rawJsonString, userScript);
  *   // result.stdout contains only what the script console.log()'d
  *
- * The QuickJS WASM module is loaded once and reused across calls.
- * Each execution gets a fresh context (no state leakage between calls).
+ * The QuickJS WASM module is loaded once and reused across calls, until a
+ * script crashes it. Each execution gets a fresh context (no state leakage
+ * between calls).
  */
 
-import { getQuickJS } from "quickjs-emscripten";
+import { newQuickJSWASMModule } from "quickjs-emscripten";
 import type { QuickJSWASMModule } from "quickjs-emscripten";
 
 // ─── Singleton ───────────────────────────────────────────────────────
 
 let _quickJS: QuickJSWASMModule | null = null;
 
-/** Load QuickJS once, reuse across all executions. */
+/** Load QuickJS once, reuse across executions until it is discarded. */
 async function getRuntime(): Promise<QuickJSWASMModule> {
-  if (!_quickJS) _quickJS = await getQuickJS();
+  if (!_quickJS) _quickJS = await newQuickJSWASMModule();
   return _quickJS;
 }
 
@@ -57,6 +58,10 @@ const MAX_DATA_BYTES = 10 * 1024 * 1024;
  * host process, outside the VM's memory limit, so it needs its own cap.
  */
 export const MAX_OUTPUT_CHARS = 256 * 1024;
+
+/** Returned when a script breaks the QuickJS module itself. */
+export const SANDBOX_CRASHED_ERROR =
+  "The script crashed the sandbox (usually recursion or nesting too deep) and was stopped.";
 
 /**
  * console.log implemented inside the VM: values are stringified under the
@@ -134,6 +139,7 @@ export async function executeInSandbox(
   runtime.setMemoryLimit(64 * 1024 * 1024);
 
   const vm = runtime.newContext();
+  let crashed = false;
 
   try {
     // ─── Inject DATA global ────────────────────────────────────────
@@ -208,8 +214,17 @@ export async function executeInSandbox(
       afterBytes,
       reductionPct: Math.max(0, reductionPct),
     };
+  } catch {
+    // A host-level trap, such as V8's stack overflowing during deep QuickJS
+    // recursion, unwinds through the WASM without QuickJS's cleanup and leaves
+    // the module unusable. Drop it; the next call loads a fresh one.
+    crashed = true;
+    _quickJS = null;
+    return { stdout: "", beforeBytes, afterBytes: 0, reductionPct: 0, error: SANDBOX_CRASHED_ERROR };
   } finally {
-    vm.dispose();
-    runtime.dispose();
+    if (!crashed) {
+      vm.dispose();
+      runtime.dispose();
+    }
   }
 }
