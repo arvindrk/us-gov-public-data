@@ -80,7 +80,8 @@ example `us-east-2`), the credential's token ID and its secret. Use `SecureStrin
 the S3 client, so the host's own AWS role is never used for storage.
 
 Uploads run four at a time from a queue of at most 64 MB of bodies. When the queue is full, responses are dropped,
-and failed uploads are logged and dropped; neither affects tool calls. On shutdown the server waits up to 8 seconds
+and failed uploads are logged and dropped; neither affects tool calls. An upload that hasn't finished within
+30 seconds, retries included, fails. On shutdown the server waits up to 8 seconds
 for the queue to drain.
 
 ### 3. Cloudflare Tunnel

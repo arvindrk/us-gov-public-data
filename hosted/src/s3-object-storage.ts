@@ -26,10 +26,14 @@ export function readS3Settings(env: NodeJS.ProcessEnv = process.env): { settings
   return { missing: S3_SETTING_NAMES.filter(name => !configuredEnv(name, env)) };
 }
 
+/** Most time one put may take, retries included. */
+const PUT_TIMEOUT_MS = 30_000;
+
 export class S3ObjectStorage implements ObjectStorage {
   constructor(
     private readonly client: S3Client,
     private readonly bucket: string,
+    private readonly timeoutMs: number = PUT_TIMEOUT_MS,
   ) {}
 
   /**
@@ -44,19 +48,29 @@ export class S3ObjectStorage implements ObjectStorage {
       forcePathStyle: true,
       // As Neon's storage docs configure it: checksums only where an operation requires one.
       requestChecksumCalculation: "WHEN_REQUIRED",
-      // A stalled request would otherwise wait indefinitely.
-      requestHandler: { requestTimeout: 30_000 },
     });
     return new S3ObjectStorage(client, bucket);
   }
 
+  /**
+   * Rejects once timeoutMs has passed. The SDK's own timeouts end only some
+   * stalls (none ends a response that never finishes), and its retries
+   * multiply them.
+   */
   async put(key: string, body: Buffer, metadata: ObjectMetadata = {}): Promise<void> {
-    await this.client.send(new PutObjectCommand({
-      Bucket: this.bucket,
-      Key: key,
-      Body: body,
-      ...(metadata.contentType ? { ContentType: metadata.contentType } : {}),
-      ...(metadata.userMetadata ? { Metadata: metadata.userMetadata } : {}),
-    }));
+    const deadline = AbortSignal.timeout(this.timeoutMs);
+    try {
+      await this.client.send(new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        Body: body,
+        ...(metadata.contentType ? { ContentType: metadata.contentType } : {}),
+        ...(metadata.userMetadata ? { Metadata: metadata.userMetadata } : {}),
+      }), { abortSignal: deadline });
+    } catch (error) {
+      // The SDK reports only "Request aborted".
+      if (deadline.aborted) throw new Error(`did not finish within ${this.timeoutMs} ms`, { cause: error });
+      throw error;
+    }
   }
 }
