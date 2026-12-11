@@ -10,17 +10,10 @@
   "websiteUrl": "https://docs.us-public-data.org/",
   "icons": [
     {
-      "src": "https://docs.us-public-data.org/icon.svg",
-      "mimeType": "image/svg+xml",
-      "sizes": [
-        "any"
-      ]
-    },
-    {
       "src": "https://docs.us-public-data.org/icon.png",
       "mimeType": "image/png",
       "sizes": [
-        "400x400"
+        "512x512"
       ]
     }
   ],

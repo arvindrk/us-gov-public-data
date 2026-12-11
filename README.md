@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="https://docs.us-public-data.org/logo.png" width="200" alt="US Public Data MCP logo">
+
 # US Government Public Data MCP Server
 
 **A free hosted MCP server for 40+ U.S. government data APIs at [mcp.us-public-data.org](https://docs.us-public-data.org/guide/getting-started#hosted-server). No install, no keys.**<br>
@@ -13,6 +15,7 @@ Also a typed TypeScript SDK, and self-hostable with your own API keys.
 [![npm version](https://img.shields.io/npm/v/us-gov-public-data)](https://www.npmjs.com/package/us-gov-public-data)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Glama MCP server score](https://glama.ai/mcp/servers/arvindrk/us-gov-public-data/badges/score.svg)](https://glama.ai/mcp/servers/arvindrk/us-gov-public-data)
+<a href="https://mcprush.com/to/u-s-government-public-data-mcp?ref=badge"><img height="20" src="https://mcprush.com/badge/u-s-government-public-data-mcp/score.svg" alt="U.S. Government Public Data MCP on mcprush" /></a>
 
 [Docs](https://docs.us-public-data.org/) · [Hosted server](https://docs.us-public-data.org/guide/getting-started#hosted-server) · [SDK](https://docs.us-public-data.org/guide/sdk-usage) · [Self-host](https://docs.us-public-data.org/guide/getting-started#mcp-server) · [npm](https://www.npmjs.com/package/us-gov-public-data) · [llms.txt](https://docs.us-public-data.org/llms.txt)
 
