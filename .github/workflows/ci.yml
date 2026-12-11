@@ -36,9 +36,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # hosted/ imports the built server from dist/, so typecheck and knip need it.
+      # hosted/ imports the built server from dist/, so typecheck and knip need it; tests run the built preload.
       - name: Build
-        run: npm run build
+        run: npm run build && npm run build -w hosted
 
       - name: Typecheck sources and tests
         run: npm run typecheck
