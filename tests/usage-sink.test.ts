@@ -9,19 +9,31 @@ import type { ToolCallRecord } from "../src/server/usage/record.js";
 
 const row = (tool_name: string) => ({ tool_name }) as ToolCallRecord;
 
+/** Refuses, as Postgres does for a value it cannot store, any batch holding a row named "bad". */
 function fakeDatabase() {
   const batches: string[][] = [];
   let failures = 0;
+  let calls = 0;
+  const failingCalls = new Set<number>();
   const query: Query = async (sql, params) => {
     expect(sql).toBe(INSERT_TOOL_CALLS);
-    if (failures > 0) {
-      failures--;
+    calls++;
+    if (failures > 0 || failingCalls.has(calls)) {
+      failures = Math.max(0, failures - 1);
       throw new Error("connection refused");
     }
-    batches.push((JSON.parse(params[0] as string) as ToolCallRecord[]).map(r => r.tool_name ?? ""));
+    const names = (JSON.parse(params[0] as string) as ToolCallRecord[]).map(r => r.tool_name ?? "");
+    if (names.includes("bad")) throw Object.assign(new Error("invalid input syntax for type inet"), { code: "22P02" });
+    batches.push(names);
     return { rows: [] };
   };
-  return { query, batches, failNext: (n: number) => { failures = n; } };
+  return {
+    query,
+    batches,
+    failNext: (n: number) => { failures = n; },
+    /** The connection fails on the nth query from now. */
+    failQuery: (n: number) => { failingCalls.add(calls + n); },
+  };
 }
 
 const quiet = { flushIntervalMs: 60_000, log: () => {} };
@@ -57,6 +69,40 @@ describe("BufferedUsageSink", () => {
     await sink.flush();
     expect(db.batches).toEqual([["a", "b"]]);
     expect(log).toHaveBeenCalledWith(expect.stringMatching(/failed, will retry: connection refused/));
+    await sink.close();
+  });
+
+  it("sends text Postgres can store", async () => {
+    const db = fakeDatabase();
+    const sink = new BufferedUsageSink(db.query, quiet);
+    sink.record(row("a\u0000"));
+    await sink.close();
+    expect(db.batches).toEqual([["a\uFFFD"]]);
+  });
+
+  it("drops only the rows Postgres refuses for their content, and keeps writing", async () => {
+    const db = fakeDatabase();
+    const log = vi.fn();
+    const sink = new BufferedUsageSink(db.query, { ...quiet, batchSize: 10, log });
+    for (const t of ["a", "bad", "b", "c"]) sink.record(row(t));
+    await sink.flush();
+    sink.record(row("d"));
+    await sink.flush();
+    expect(db.batches).toEqual([["a"], ["b", "c"], ["d"]]);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith("usage: dropped a record the database refused: invalid input syntax for type inet");
+    await sink.close();
+  });
+
+  it("puts back every unwritten row, in order, when the connection fails while splitting", async () => {
+    const db = fakeDatabase();
+    const sink = new BufferedUsageSink(db.query, { ...quiet, batchSize: 10 });
+    for (const t of ["a", "bad", "b", "c"]) sink.record(row(t));
+    db.failQuery(2); // the whole batch is refused, then the connection drops on its first half
+    await sink.flush();
+    expect(db.batches).toEqual([]);
+    await sink.flush();
+    expect(db.batches).toEqual([["a"], ["b", "c"]]);
     await sink.close();
   });
 
