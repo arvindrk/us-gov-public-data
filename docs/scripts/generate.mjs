@@ -397,7 +397,10 @@ landing:
   badge: Free and open source
   name: US Government Public Data
   text: Hosted MCP server for U.S. government data
-  tagline: "mcp.us-public-data.org · ${modules.length} federal APIs · ${totalTools} tools · No install, no keys"
+  site:
+    text: mcp.us-public-data.org
+    link: https://mcp.us-public-data.org/
+  tagline: "${modules.length} federal APIs · ${totalTools} tools · No install, no keys"
   actions:
     - text: Connect
       link: /hosted/

@@ -44,6 +44,8 @@ interface Landing {
   badge: string;
   name: string;
   text: string;
+  /** The hosted server's own page, linked ahead of the tagline. */
+  site: Action;
   tagline: string;
   actions: Action[];
   features: Feature[];
@@ -74,7 +76,10 @@ const landing = computed(() => frontmatter.value.landing as Landing | undefined)
         <p
           class="animate-fade-up mt-6 max-w-2xl text-lg text-pretty text-muted-foreground [animation-delay:40ms]"
         >
-          {{ landing.tagline }}
+          <a :href="landing.site.link" class="font-medium text-brand underline-offset-4 hover:underline">
+            {{ landing.site.text }}
+          </a>
+          · {{ landing.tagline }}
         </p>
         <div class="animate-fade-up mt-8 flex flex-wrap justify-center gap-3 [animation-delay:80ms]">
           <Button
