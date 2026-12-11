@@ -148,7 +148,7 @@
     "zod": "^4.3.6"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.5.14",
+    "@biomejs/biome": "2.6.10",
     "@modelcontextprotocol/sdk": "^1.30.0",
     "@opentelemetry/context-async-hooks": "^3.1.2",
     "@opentelemetry/sdk-trace": "^3.1.2",
