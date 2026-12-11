@@ -138,14 +138,14 @@
   "dependencies": {
     "@opentelemetry/api": "^1.10.0",
     "dotenv": "^18.0.10",
-    "fast-xml-parser": "^5.5.11",
-    "fastmcp": "^4.30.0",
+    "fast-xml-parser": "^5.12.1",
+    "fastmcp": "^4.30.8",
     "he": "^1.2.0",
     "pg": "^8.23.1",
     "pino": "^10.4.0",
     "piscina": "^5.4.0",
     "quickjs-emscripten": "^0.32.0",
-    "zod": "^4.3.6"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.14",
