@@ -154,6 +154,60 @@ html {
   scrollbar-gutter: stable;
 }
 
+/* Search dialog entrance. SearchBox.vue sets data-closing to play the exit before the dialog unmounts. */
+.VPLocalSearchBox .backdrop {
+  animation: search-backdrop-in 0.15s ease-out;
+}
+
+.VPLocalSearchBox .shell {
+  animation: search-panel-in 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.VPLocalSearchBox[data-closing] {
+  pointer-events: none;
+}
+
+.VPLocalSearchBox[data-closing] .backdrop {
+  animation: search-backdrop-out 0.12s ease-in forwards;
+}
+
+.VPLocalSearchBox[data-closing] .shell {
+  animation: search-panel-out 0.12s ease-in forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .VPLocalSearchBox .backdrop,
+  .VPLocalSearchBox .shell {
+    animation: none !important;
+  }
+}
+
+@keyframes search-backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes search-backdrop-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes search-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.5rem) scale(0.98);
+  }
+}
+
+@keyframes search-panel-out {
+  to {
+    opacity: 0;
+    transform: translateY(-0.5rem) scale(0.98);
+  }
+}
+
 /* The appearance toggle animates through a view transition driven from Layout.vue. */
 ::view-transition-old(root),
 ::view-transition-new(root) {

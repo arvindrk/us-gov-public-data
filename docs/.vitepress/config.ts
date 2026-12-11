@@ -115,7 +115,14 @@ export default withMermaid(defineConfig({
     // mermaid imports these CommonJS modules, which the dev server cannot serve unbundled.
     optimizeDeps: { include: ["fastdom", "fastdom/extensions/fastdom-promised.js"] },
     resolve: {
-      alias: { "@": fileURLToPath(new URL("./theme", import.meta.url)) },
+      alias: [
+        { find: "@", replacement: fileURLToPath(new URL("./theme", import.meta.url)) },
+        // Swap in the animated wrapper wherever the default theme loads its search dialog.
+        {
+          find: /^\.\/VPLocalSearchBox\.vue$/,
+          replacement: fileURLToPath(new URL("./theme/components/SearchBox.vue", import.meta.url)),
+        },
+      ],
     },
   },
 
