@@ -605,7 +605,7 @@ for (const m of modulesWithReference(activeModules)) {
 if (transport === "httpStream") {
   // A browser landing page and an MCP Server Card, from server.json when the image ships it.
   const listing = publicMode ? readServerListing() : undefined;
-  if (listing) registerPublicPages(server.getApp(), listing);
+  if (listing) registerPublicPages(server.getApp(), listing, activeModules);
   server.start({
     transportType: "httpStream",
     httpStream: { port, host },
