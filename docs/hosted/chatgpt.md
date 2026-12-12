@@ -10,7 +10,7 @@ ChatGPT connects to remote MCP servers as custom connectors (apps).
 1. In ChatGPT settings, open **Apps & Connectors** and turn on developer mode if your plan requires it.
 2. Create a connector with:
    - **Name:** `US Government Public Data`
-   - **URL:** `https://mcp.us-public-data.org/mcp`
+   - **URL:** [`https://mcp.us-public-data.org/mcp`](https://mcp.us-public-data.org/mcp)
    - **Authentication:** none
 3. Start a chat, enable the connector, and ask:
 
