@@ -7,7 +7,7 @@ description: "Answers about the free hosted US Government Public Data MCP server
 
 **What is US Government Public Data?**
 An open-source MCP server and TypeScript SDK for 40+ U.S. government data APIs, with a free hosted endpoint at
-`https://mcp.us-public-data.org/mcp`.
+[`https://mcp.us-public-data.org/mcp`](https://mcp.us-public-data.org/mcp).
 
 **Is it free? Do I need API keys?**
 The hosted server is free and needs no keys. Self-hosting uses free agency keys; 20+ APIs need none.

@@ -18,7 +18,7 @@ description: "Self-host the US Government Public Data MCP server with your own A
 ## Hosted Server
 
 The quickest start needs nothing on this page: connect your client to the free hosted server at
-`https://mcp.us-public-data.org/mcp` (no install, no keys). See [Hosted server](/hosted/) for Claude, Claude Code,
+[`https://mcp.us-public-data.org/mcp`](https://mcp.us-public-data.org/mcp) (no install, no keys). See [Hosted server](/hosted/) for Claude, Claude Code,
 ChatGPT, Cursor and VS Code. The rest of this page covers running the server yourself, with your own keys.
 
 ## MCP Server
