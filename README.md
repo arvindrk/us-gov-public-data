@@ -17,6 +17,8 @@ Also a typed TypeScript SDK, and self-hostable with your own API keys.
 [![Glama MCP server score](https://glama.ai/mcp/servers/arvindrk/us-gov-public-data/badges/score.svg)](https://glama.ai/mcp/servers/arvindrk/us-gov-public-data)
 <a href="https://mcprush.com/to/u-s-government-public-data-mcp?ref=badge"><img height="20" src="https://mcprush.com/badge/u-s-government-public-data-mcp/score.svg" alt="U.S. Government Public Data MCP on mcprush" /></a>
 [![MCP Badge](https://lobehub.com/badge/mcp/arvindrk-us-gov-public-data?style=plastic)](https://lobehub.com/mcp/arvindrk-us-gov-public-data)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-arvindrk-us-gov-public-data-178178d8/badge.svg)](https://www.tensorblock.co/mcp/servers/github-arvindrk-us-gov-public-data-178178d8)
+
 
 [Docs](https://docs.us-public-data.org/) · [Hosted server](https://docs.us-public-data.org/guide/getting-started#hosted-server) · [SDK](https://docs.us-public-data.org/guide/sdk-usage) · [Self-host](https://docs.us-public-data.org/guide/getting-started#mcp-server) · [npm](https://www.npmjs.com/package/us-gov-public-data) · [llms.txt](https://docs.us-public-data.org/llms.txt)
 
