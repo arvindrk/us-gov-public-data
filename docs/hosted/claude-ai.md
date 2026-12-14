@@ -5,7 +5,7 @@ description: "Add the free hosted US Government Public Data MCP server to Claude
 
 # Use U.S. government data in Claude
 
-Add **mcp.us-public-data.org** to Claude (web or desktop) as a custom connector. No API keys needed.
+Add **[mcp.us-public-data.org](https://mcp.us-public-data.org/mcp)** to Claude (web or desktop) as a custom connector. No API keys needed.
 
 1. In Claude, open **Settings**, then **Connectors**.
 2. Choose **Add custom connector**.

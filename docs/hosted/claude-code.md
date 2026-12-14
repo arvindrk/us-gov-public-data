@@ -5,7 +5,7 @@ description: "One command adds the hosted US Government Public Data MCP server t
 
 # Add to Claude Code
 
-One command adds **mcp.us-public-data.org** over Streamable HTTP:
+One command adds **[mcp.us-public-data.org](https://mcp.us-public-data.org/mcp)** over Streamable HTTP:
 
 ```bash
 claude mcp add --transport http us-gov-public-data https://mcp.us-public-data.org/mcp

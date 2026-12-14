@@ -126,7 +126,7 @@ function sourcePage(m, all) {
     "",
     `**${m.displayName}**: ${summary}.`,
     "",
-    `Use it through the free [hosted MCP server](/hosted/) at \`https://mcp.us-public-data.org/mcp\` (no install, no keys),`,
+    `Use it through the free [hosted MCP server](/hosted/) at [\`https://mcp.us-public-data.org/mcp\`](https://mcp.us-public-data.org/mcp) (no install, no keys),`,
     `the [TypeScript SDK](/guide/sdk-usage) (\`us-gov-public-data/sdk/${m.dir}\`), or a [self-hosted](/guide/getting-started) server.`,
     "",
   ];

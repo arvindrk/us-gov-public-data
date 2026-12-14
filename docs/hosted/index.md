@@ -5,7 +5,7 @@ description: "Connect any MCP client to the free hosted server at mcp.us-public-
 
 # Hosted MCP server
 
-**mcp.us-public-data.org** is a free, hosted MCP server for 40+ U.S. government data APIs: Treasury, FRED, BLS,
+**[mcp.us-public-data.org](https://mcp.us-public-data.org/mcp)** is a free, hosted MCP server for 40+ U.S. government data APIs: Treasury, FRED, BLS,
 BEA, Census, Congress, FEC, SEC, FDA, CDC, CMS, NIH, EPA, NOAA, USAspending and more. No install, no API keys.
 
 ```
