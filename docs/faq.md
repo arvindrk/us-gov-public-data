@@ -13,7 +13,8 @@ An open-source MCP server and TypeScript SDK for 40+ U.S. government data APIs, 
 The hosted server is free and needs no keys. Self-hosting uses free agency keys; 20+ APIs need none.
 
 **What are the limits?**
-60 requests a minute and 2,000 a day per caller on the hosted server; `429` with `Retry-After` when exceeded.
+60 tool calls a minute and 2,000 a day per caller on the hosted server; a call over the limit fails with a
+message saying when to retry. Connecting and listing tools don't count.
 Self-hosting has no limits beyond each agency's.
 
 **How fresh is the data?**

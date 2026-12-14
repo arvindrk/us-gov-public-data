@@ -35,7 +35,7 @@ src/
     reference-resources.ts  # govdata://{module}/reference MCP resources
     http-auth.ts            # HTTP access control: bearer token, loopback only, or public mode
     caller.ts               # Public mode: the caller's IP, user agent and Cloudflare location
-    rate-limit.ts           # Public mode: per-caller limits (per minute and per day)
+    rate-limit.ts           # Public mode: per-caller tool-call limits and an HTTP flood guard
     context-columns.ts      # Caller and client columns shared by stored rows
     database.ts             # Postgres connection (public mode with DATABASE_URL)
     usage/                  # Records every tool call: row builder, buffered writer, tool wrapper
@@ -120,7 +120,7 @@ Every tool goes through `serveTool()`. It records the upstream requests the tool
 
 `createClient` throws `UpstreamError` for anything the upstream API does wrong (an HTTP error, invalid JSON, an error in the body, a timeout) and records every request, failed ones included. A deterministic rejection (a 4xx other than 401, 403 and 429, or an error in the body) is remembered for 5 minutes and answered from memory rather than resent. SDK functions throw `InvalidRequestError` before sending a request that breaks the API's documented rules.
 
-In public mode with `DATABASE_URL`, each tool call becomes one `tool_calls` row: `error_kind` says why a call failed (`src/server/errors.ts`), `result_type` and `result_summary` say what a successful one returned, and `sources` lists every upstream request with its status, error, attempts and duration. The public deployment also stores each fetched response body (`hosted/src/response-log.ts`): the client hands it to a registered response sink (`src/shared/response-sink.ts`), which gzips it after the call returns and puts it in object storage (`hosted/src/object-storage.ts`, an interface; `s3-object-storage.ts` implements it for any S3-compatible service), and the source records its `responseKey` and `responseBytes`. `meta.sources` never shows those fields. Arguments that fail a tool's schema, and requests over the rate limit (once a minute per IP), get rows too. Characters Postgres cannot store (NUL, lone UTF-16 surrogates) are written as U+FFFD, in `feedback` rows too.
+In public mode with `DATABASE_URL`, each tool call becomes one `tool_calls` row: `error_kind` says why a call failed (`src/server/errors.ts`), `result_type` and `result_summary` say what a successful one returned, and `sources` lists every upstream request with its status, error, attempts and duration. The public deployment also stores each fetched response body (`hosted/src/response-log.ts`): the client hands it to a registered response sink (`src/shared/response-sink.ts`), which gzips it after the call returns and puts it in object storage (`hosted/src/object-storage.ts`, an interface; `s3-object-storage.ts` implements it for any S3-compatible service), and the source records its `responseKey` and `responseBytes`. `meta.sources` never shows those fields. Arguments that fail a tool's schema and tool calls over the rate limit get rows too, as do HTTP requests turned away by the flood guard (once a minute per IP, with no tool name). Characters Postgres cannot store (NUL, lone UTF-16 surrogates) are written as U+FFFD, in `feedback` rows too.
 
 ### Tracing
 

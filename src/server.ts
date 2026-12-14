@@ -47,7 +47,7 @@ import { modulesWithReference, referenceUri, renderReference } from "./server/re
 import { maxResponseBytes } from "./server/response-budget.js";
 import { runInSandbox } from "./server/sandbox-pool.js";
 import { serveTool, traceTool } from "./server/serve-tool.js";
-import { CallerRateLimiter, rateLimitsFromEnv } from "./server/rate-limit.js";
+import { CallerRateLimiter, HTTP_REQUEST_LIMITS, limitToolCalls, rateLimitsFromEnv } from "./server/rate-limit.js";
 import { readServerListing, registerPublicPages } from "./server/public-pages.js";
 import { buildToolRegistry } from "./server/tool-registry.js";
 import { BufferedUsageSink } from "./server/usage/sink.js";
@@ -229,7 +229,7 @@ const rateLimits = rateLimitsFromEnv();
 function authenticator() {
   if (httpAuth?.mode === "token") return bearerAuthenticator(httpAuth.token);
   if (httpAuth?.mode === "public") {
-    return publicAuthenticator(new CallerRateLimiter(rateLimits), usage && rejectedRequestRecorder(usage));
+    return publicAuthenticator(new CallerRateLimiter(HTTP_REQUEST_LIMITS), usage && rejectedRequestRecorder(usage));
   }
   return undefined;
 }
@@ -305,9 +305,14 @@ const MAX_RESPONSE = maxResponseBytes();
 
 // ─── Tracing and usage logging ───────────────────────────────────────
 
-/** A tool as registered: traced, and recorded as usage when logging is on. */
-const tracked = <T extends { name: string; execute: (args: any, ctx: any) => unknown }>(tool: T): T =>
-  traceTool(usage ? trackUsage(tool, usage) : tool);
+/** Tool calls per caller in public mode; HTTP requests have their own flood guard (authenticator()). */
+const toolCallLimiter = publicMode ? new CallerRateLimiter(rateLimits) : undefined;
+
+/** A tool as registered: limited per caller in public mode, traced, and recorded as usage when logging is on. */
+const tracked = <T extends { name: string; execute: (args: any, ctx: any) => unknown }>(tool: T): T => {
+  const limited = toolCallLimiter ? limitToolCalls(tool, toolCallLimiter) : tool;
+  return traceTool(usage ? trackUsage(limited, usage) : limited);
+};
 
 /** A server tool, recorded as usage; typed so its `execute` arguments are inferred. */
 const trackedTool = <P extends ToolParameters>(tool: Tool<ServerSession, P>): Tool<ServerSession, P> => tracked(tool);
@@ -394,8 +399,10 @@ if (database) server.addTool(trackedTool(feedbackTool({ query: database.query, s
 // of plain tool calls.
 const CODE_MODE_PUBLIC_TIMEOUT_MS = 2_000;
 const codeModeLimiter = publicMode ? new CallerRateLimiter({ perMinute: 10, perDay: 300 }) : undefined;
+const codeModeLimited = <P extends ToolParameters>(tool: Tool<ServerSession, P>): Tool<ServerSession, P> =>
+  codeModeLimiter ? limitToolCalls(tool, codeModeLimiter, " Or call the tool directly.") : tool;
 
-server.addTool(trackedTool({
+server.addTool(trackedTool(codeModeLimited({
   name: "code_mode",
   description:
     "Run a JavaScript processing script against any tool's output in a WASM sandbox.\n" +
@@ -430,11 +437,7 @@ server.addTool(trackedTool({
       "Only console.log output is returned — keep it concise."
     ),
   }),
-  execute: async ({ tool: toolName, tool_args: toolArgs, code }, { reportProgress, session }) => {
-    const decision = codeModeLimiter?.check(session?.caller?.ip ?? "unknown");
-    if (decision && !decision.allowed) {
-      throw new ToolCallError("rate_limited", `code_mode limit reached. Try again in ${decision.retryAfterSeconds}s, or call the tool directly.`);
-    }
+  execute: async ({ tool: toolName, tool_args: toolArgs, code }, { reportProgress }) => {
     await reportProgress({ progress: 0, total: 2 });
 
     // Call the underlying tool with the same schema validation (defaults,
@@ -489,7 +492,7 @@ server.addTool(trackedTool({
     const tag = `[code-mode: ${(beforeBytes / 1024).toFixed(1)}KB → ${(afterBytes / 1024).toFixed(1)}KB (${reductionPct.toFixed(1)}% reduction)]`;
     return stdout ? `${stdout}\n\n${tag}` : `(script produced no console.log output)\n${tag}`;
   },
-}));
+})));
 
 // ─── Auto-generate resources ─────────────────────────────────────────
 
@@ -611,7 +614,7 @@ if (transport === "httpStream") {
     httpStream: { port, host },
   });
   const access = httpAuth?.mode === "token" ? "bearer token required"
-    : publicMode ? `public, ${rateLimits.perMinute}/min and ${rateLimits.perDay}/day per caller`
+    : publicMode ? `public, ${rateLimits.perMinute}/min and ${rateLimits.perDay}/day tool calls per caller`
     : "no authentication";
   log.info(`MCP server listening on http://${host}:${port}/mcp (HTTP Stream, ${access})`);
   log.info(`${activeModules.length} modules, ${activeModules.reduce((n, m) => n + m.tools.length, 0)} tools`);

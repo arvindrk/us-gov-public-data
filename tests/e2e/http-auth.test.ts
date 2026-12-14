@@ -184,15 +184,26 @@ describe("HTTP transport in public mode", () => {
     }
   }, 30_000);
 
-  it("answers 429 with Retry-After once a caller is over its limit", async () => {
-    let res: Response | undefined;
-    for (let i = 0; i < 10; i++) {
-      res = await fetch(`${base}/mcp`, initialize());
+  it("limits tool calls per caller, but not the protocol traffic around them", async () => {
+    const client = await connectClient(base);
+    try {
+      // code_mode with an unknown tool fails fast without reaching any upstream API.
+      const call = () => client.callTool({ name: "code_mode", arguments: { tool: "no_such_tool", code: "" } });
+      const texts: string[] = [];
+      for (let i = 0; i < 10; i++) {
+        const result = await call();
+        texts.push(String((result.content as { text?: string }[])[0]?.text));
+      }
+      expect(texts.slice(0, 8).every(t => t.includes("not found"))).toBe(true);
+      expect(texts[8]).toMatch(/code_mode: too many calls \(per-minute limit\)\. Try again in \d+s\./);
+      // Well past the tool-call limit, sessions and listings are still served.
+      for (let i = 0; i < 10; i++) expect((await client.listTools()).tools.length).toBeGreaterThan(0);
+      const res = await fetch(`${base}/mcp`, initialize());
       await res.body?.cancel();
-      if (res.status === 429) break;
+      expect(res.status).toBe(200);
+    } finally {
+      await client.close();
     }
-    expect(res?.status).toBe(429);
-    expect(Number(res?.headers.get("retry-after"))).toBeGreaterThan(0);
   }, 30_000);
 });
 

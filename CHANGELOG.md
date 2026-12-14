@@ -5,6 +5,10 @@ This file lists what upgrading requires.
 
 ## Unreleased
 
+- **Public mode rate limits** now count tool calls, not HTTP requests. `MCP_RATE_LIMIT_PER_MINUTE` and
+  `MCP_RATE_LIMIT_PER_DAY` (60 and 2,000 by default) apply to tool calls, and a call over the limit fails with
+  a `rate_limited` tool error instead of HTTP `429`. HTTP requests get only a flood guard (600 a minute per IP,
+  no daily cap), so session setup and stream reconnects can no longer use up a caller's day.
 - **Tracing:** the SDK and server record OpenTelemetry spans for each tool call and its stages (cache, rate
   limit wait, `meta.sources`, size budget, code mode) through `@opentelemetry/api`, a new dependency. They are
   no-ops unless your application registers an OpenTelemetry SDK; when it does, they join its traces.
