@@ -29,9 +29,12 @@ here. See [Your rights](#your-rights) for how to make a request.
 - What those APIs answered: each response body, with API keys removed, kept in object storage and linked to
   the tool call
 
-**When a request is turned away for exceeding the rate limit:** the same caller information below, the time
-and the limit that was reached, at most once a minute per IP address. No tool or arguments are recorded,
-because the request is refused before they are read.
+**When a tool call is refused for exceeding the rate limit:** it is recorded like any other tool call, with
+the limit that was reached as its error.
+
+**When an HTTP request is turned away by the flood guard (600 a minute per IP address):** the same caller
+information below, the time and the limit that was reached, at most once a minute per IP address. No tool or
+arguments are recorded, because the request is refused before they are read.
 
 **About the caller, for each tool call:**
 

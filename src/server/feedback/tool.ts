@@ -18,7 +18,7 @@ import { insertFeedback } from "./store.js";
 export const FEEDBACK_TOOL_NAME = "submit_feedback";
 export const ISSUES_URL = `${REPOSITORY_URL}/issues/new/choose`;
 
-/** On top of the per-request limit: an agent stuck in a loop must not flood the table. */
+/** On top of the per-caller tool-call limit: an agent stuck in a loop must not flood the table. */
 export const FEEDBACK_RATE_LIMITS: RateLimits = { perMinute: 3, perDay: 20 };
 
 export const feedbackParameters = z.object({

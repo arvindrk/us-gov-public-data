@@ -2,8 +2,9 @@
  * Per-caller request limits (src/server/rate-limit.ts).
  */
 
-import { describe, it, expect } from "vitest";
-import { CallerRateLimiter, DEFAULT_RATE_LIMITS, rateLimitsFromEnv } from "../src/server/rate-limit.js";
+import { describe, it, expect, vi } from "vitest";
+import { ToolCallError } from "../src/server/errors.js";
+import { CallerRateLimiter, DEFAULT_RATE_LIMITS, HTTP_REQUEST_LIMITS, limitToolCalls, rateLimitsFromEnv } from "../src/server/rate-limit.js";
 
 function clock(start = Date.parse("2026-12-08T12:00:00Z")) {
   let t = start;
@@ -72,5 +73,50 @@ describe("rateLimitsFromEnv", () => {
 
   it("reads positive integers", () => {
     expect(rateLimitsFromEnv({ MCP_RATE_LIMIT_PER_MINUTE: " 30 ", MCP_RATE_LIMIT_PER_DAY: "500" })).toEqual({ perMinute: 30, perDay: 500 });
+  });
+});
+
+describe("HTTP_REQUEST_LIMITS", () => {
+  it("has no daily cap, so protocol traffic alone never locks a caller out for the day", () => {
+    const c = clock();
+    const limiter = new CallerRateLimiter(HTTP_REQUEST_LIMITS, c.now);
+    for (let minute = 0; minute < 10; minute++) {
+      for (let i = 0; i < HTTP_REQUEST_LIMITS.perMinute; i++) expect(limiter.check("a").allowed).toBe(true);
+      c.advance(60_000);
+    }
+  });
+});
+
+describe("limitToolCalls", () => {
+  const caller = (ip: string) => ({ session: { caller: { ip } } });
+  const echo = { name: "echo", execute: async (args: unknown, _context: unknown) => args };
+
+  it("runs the tool while the caller is under the limit", async () => {
+    const tool = limitToolCalls(echo, new CallerRateLimiter({ perMinute: 1, perDay: 10 }));
+    await expect(tool.execute({ x: 1 }, caller("203.0.113.9"))).resolves.toEqual({ x: 1 });
+  });
+
+  it("refuses a call over the limit with a rate_limited ToolCallError and the hint", async () => {
+    const execute = vi.fn(async (_args: unknown, _context: unknown) => "ran");
+    const tool = limitToolCalls({ name: "echo", execute }, new CallerRateLimiter({ perMinute: 1, perDay: 10 }), " Or wait.");
+    await tool.execute({}, caller("203.0.113.9"));
+    const error = await tool.execute({}, caller("203.0.113.9")).catch(e => e);
+    expect(error).toBeInstanceOf(ToolCallError);
+    expect(error.kind).toBe("rate_limited");
+    expect(error.message).toMatch(/^echo: too many calls \(per-minute limit\)\. Try again in \d+s\. Or wait\.$/);
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts each caller separately, and callers without an IP together", async () => {
+    const tool = limitToolCalls(echo, new CallerRateLimiter({ perMinute: 1, perDay: 10 }));
+    await tool.execute({}, caller("203.0.113.9"));
+    await expect(tool.execute({}, caller("198.51.100.1"))).resolves.toEqual({});
+    await tool.execute({}, {});
+    await expect(tool.execute({}, {})).rejects.toBeInstanceOf(ToolCallError);
+  });
+
+  it("keeps the tool's other fields", () => {
+    const tool = limitToolCalls({ ...echo, description: "d" }, new CallerRateLimiter(DEFAULT_RATE_LIMITS));
+    expect(tool).toMatchObject({ name: "echo", description: "d" });
   });
 });

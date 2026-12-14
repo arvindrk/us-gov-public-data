@@ -25,8 +25,8 @@ https://mcp.us-public-data.org/mcp
 
 ## What to expect
 
-- **Free, with per-caller limits:** 60 requests a minute and 2,000 a day. Over the limit you get `429` with
-  `Retry-After`. `code_mode` scripts stop after 2 seconds, 10 a minute.
+- **Free, with per-caller limits:** 60 tool calls a minute and 2,000 a day. A call over the limit fails with a
+  message saying when to retry. `code_mode` scripts stop after 2 seconds, 10 a minute.
 - **Live data:** every answer comes from the official API, cached briefly (minutes to a day, by source), and
   lists its sources in `meta.sources`.
 - **Coverage:** APIs that need a key the server doesn't hold aren't offered. For every API and higher limits,
