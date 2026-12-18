@@ -30,7 +30,7 @@
     "vite": "^6.4.2"
   },
   "devDependencies": {
-    "@lucide/vue": "^1.88.0",
+    "@lucide/vue": "^1.89.0",
     "@tailwindcss/vite": "^4.3.5",
     "@vueuse/core": "^15.1.0",
     "class-variance-authority": "^0.7.1",
@@ -39,7 +39,7 @@
     "reka-ui": "^2.12.0",
     "tailwindcss": "^4.3.5",
     "typedoc": "^0.28.17",
-    "typedoc-plugin-markdown": "^4.10.0",
+    "typedoc-plugin-markdown": "^4.14.1",
     "typedoc-vitepress-theme": "^1.1.2",
     "typescript": "^5.9.3",
     "vitepress": "^1.6.4",
