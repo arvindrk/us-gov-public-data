@@ -15,12 +15,15 @@
  */
 
 import { createClient } from "../../shared/client.js";
+import { USER_AGENT } from "../../shared/version.js";
 
 // ─── Client ──────────────────────────────────────────────────────────
 
 const api = createClient({
   baseUrl: "https://openpaymentsdata.cms.gov/api/1",
   name: "open-payments",
+  // The site's firewall answers 403 to clients that do not identify themselves.
+  defaultHeaders: { "User-Agent": USER_AGENT },
   rateLimit: { perSecond: 5, burst: 10 },
   cacheTtlMs: 60 * 60 * 1000, // 1 hour -- data updates periodically
   timeoutMs: 60_000, // CMS dataset is large; default 30s times out on sort queries

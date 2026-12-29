@@ -1,7 +1,7 @@
 /**
  * SEC and NWS contact handling: placeholder values from .env.example count
  * as unset, SEC never sends a made-up contact, and a missing SEC contact is
- * reported once.
+ * reported once. Open Payments identifies itself on every request.
  */
 
 import { readFileSync } from "node:fs";
@@ -94,5 +94,17 @@ describe("NWS User-Agent", () => {
     nws.clearCache();
     await nws.getActiveAlerts({ area: "VA" }).catch(() => {});
     expect(agents[0]).toBe(`us-gov-public-data/${version} (+https://github.com/arvindrk/us-gov-public-data)`);
+  });
+});
+
+describe("Open Payments User-Agent", () => {
+  it("identifies the client on GET and POST requests", async () => {
+    const agents = captureUserAgents();
+    const openPayments = await import("../src/apis/open-payments/sdk.js");
+    openPayments.clearCache();
+    await openPayments.searchPayments({ company: "Pfizer" }).catch(() => {});
+    await openPayments.searchPaymentsAdvanced({ doctor: "Smith", sortBy: "total_amount_of_payment_usdollars" }).catch(() => {});
+    expect(agents).toHaveLength(3); // dataset list, GET query, POST query
+    for (const ua of agents) expect(ua).toBe(`us-gov-public-data/${version} (+https://github.com/arvindrk/us-gov-public-data)`);
   });
 });
