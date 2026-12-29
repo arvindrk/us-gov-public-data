@@ -12,7 +12,7 @@
  */
 
 import { createClient } from "../../shared/client.js";
-import { InvalidRequestError } from "../../shared/errors.js";
+import { InvalidRequestError, UpstreamError } from "../../shared/errors.js";
 import { resolveState } from "../../shared/geo.js";
 
 // ─── Client ──────────────────────────────────────────────────────────
@@ -181,8 +181,8 @@ export interface PlaceProfile {
 }
 
 /**
- * Latest ACS 5-year release: year Y is published in December of Y+1, so
- * before December the newest is two years back.
+ * Newest ACS 5-year release that may exist: year Y is scheduled for December
+ * of Y+1, but the day varies and has slipped, so it can still be unpublished.
  */
 export function latestAcs5Year(now = new Date()): number {
   return now.getUTCMonth() === 11 ? now.getUTCFullYear() - 1 : now.getUTCFullYear() - 2;
@@ -210,19 +210,36 @@ async function resolveWithin(year: number, level: "county" | "place", input: str
   return { code: best[best.length - 1], name: best[0] };
 }
 
+/** Area to profile: a state alone, a state with a county or place, or a ZCTA. */
+export interface PlaceProfileOptions {
+  state?: string;
+  county?: string;
+  place?: string;
+  zcta?: string;
+  /** ACS 5-year release year. Default: the latest published. */
+  year?: number;
+}
+
 /**
  * Key ACS 5-year indicators for a state, county, city/town (place) or ZIP
  * code area (ZCTA): population, income, age, poverty, unemployment, housing
  * costs and education.
  */
-export async function getPlaceProfile(opts: {
-  state?: string;
-  county?: string;
-  place?: string;
-  zcta?: string;
-  year?: number;
-}): Promise<PlaceProfile> {
-  const year = opts.year ?? latestAcs5Year();
+export async function getPlaceProfile(opts: PlaceProfileOptions): Promise<PlaceProfile> {
+  if (opts.year !== undefined) return placeProfileForYear(opts, opts.year);
+  const latest = latestAcs5Year();
+  try {
+    return await placeProfileForYear(opts, latest);
+  } catch (e) {
+    if (!isUnpublishedDataset(e)) throw e;
+    return placeProfileForYear(opts, latest - 1);
+  }
+}
+
+/** The Census API answers 404 for a dataset path it has not published. */
+const isUnpublishedDataset = (e: unknown) => e instanceof UpstreamError && e.status === 404;
+
+async function placeProfileForYear(opts: PlaceProfileOptions, year: number): Promise<PlaceProfile> {
   let forGeo: string;
   let inGeo: string | undefined;
   let geography: PlaceProfile["geography"];

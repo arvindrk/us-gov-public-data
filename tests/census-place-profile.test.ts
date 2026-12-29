@@ -81,6 +81,30 @@ describe("census_place_profile", () => {
     ]);
   });
 
+  it("falls back a year when the latest release is not published yet", async () => {
+    const latest = latestAcs5Year();
+    const paths: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (u: string) => {
+      const { pathname } = new URL(u);
+      paths.push(pathname);
+      if (pathname.startsWith(`/data/${latest}/`)) return new Response("unknown dataset", { status: 404 });
+      return new Response(JSON.stringify([[...HEADERS, "state"], [...LA, "06"]]), { status: 200 });
+    }));
+    const out = await profile({ state: "CA" });
+    expect(paths).toEqual([`/data/${latest}/acs/acs5`, `/data/${latest - 1}/acs/acs5`]);
+    expect(out.record.year).toBe(latest - 1);
+    expect(out.summary).toContain(`(ACS ${latest - 1} 5-year)`);
+  });
+
+  it("does not fall back for a year the caller chose, or for other failures", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("unknown dataset", { status: 404 })));
+    await expect(profile({ state: "CA", year: 2031 })).rejects.toThrow(/404/);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("bad variable", { status: 400 })));
+    await expect(profile({ state: "TX" })).rejects.toThrow(/400/);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("suggests close names when a place isn't found, and needs a state", async () => {
     stubCensus(LA, { "place:*": [["NAME", "state", "place"], ["Springfield CDP, California", "06", "73514"]] });
     await expect(profile({ state: "CA", place: "Spring" })).rejects.toThrow(/No place named "Spring" in California\. Did you mean: Springfield CDP, California\?/);
